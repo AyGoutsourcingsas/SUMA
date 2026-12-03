@@ -2,7 +2,7 @@
 // SUMA Platform — Tipos de Dominio (Multinivel & Multi-tenant)
 // ============================================================
 
-export type RoleCode = 'super_admin' | 'superadmin' | 'owner' | 'admin' | 'user';
+export type RoleCode = 'super_admin' | 'superadmin' | 'owner' | 'admin' | 'editor' | 'user' | 'viewer';
 export type UserStatus = 'Activo' | 'Invitado' | 'Suspendido';
 export type CompanyModuleStatus = 'activo' | 'en_prueba' | 'suspendido' | 'pendiente' | 'no_contratado';
 export type BillingPeriod = 'mensual' | 'trimestral' | 'anual';
