@@ -106,12 +106,18 @@ export function useIsAdmin() {
 
 /**
  * ¿Puede CREAR / EDITAR / ELIMINAR dentro de un módulo?
- * superadmin y admin/owner sí; el perfil 'user' solo ejecuta tareas (no).
+ * Pueden editar: superadmin, owner, admin, editor y 'user' (compatibilidad:
+ * el segundo acceso de la empresa ejecuta tareas). 'viewer' es solo lectura.
+ * Alineado con la función can_edit() del backend (RLS, migración 015).
  */
 export function useCanEdit() {
   const { state } = useAppStore();
   const role = state.user?.role;
-  return role === 'super_admin' || role === 'superadmin' || role === 'owner' || role === 'admin';
+  return (
+    role === 'super_admin' || role === 'superadmin' ||
+    role === 'owner' || role === 'admin' ||
+    role === 'editor' || role === 'user'
+  );
 }
 
 /**
@@ -159,8 +165,12 @@ export function useRoleLabel() {
       return 'Propietario';
     case 'admin':
       return 'Administrador';
+    case 'editor':
+      return 'Editor';
     case 'user':
       return 'Usuario';
+    case 'viewer':
+      return 'Consulta (solo lectura)';
     default:
       return '—';
   }
