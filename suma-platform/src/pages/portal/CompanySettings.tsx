@@ -8,6 +8,7 @@ import { useAppStore, useIsSuperAdmin, useCanManageCompany } from '@/store/AppSt
 import { MODULE_STATUS_LABELS, MODULE_STATUS_COLORS } from '@/config/brand';
 import TwoFactorSetup from '@/components/security/TwoFactorSetup';
 import AuditLogPanel from '@/components/security/AuditLogPanel';
+import CopyConfigPanel from '@/components/security/CopyConfigPanel';
 
 export default function CompanySettings() {
   const { state } = useAppStore();
@@ -108,6 +109,13 @@ export default function CompanySettings() {
           )}
         </CardBody>
       </Card>
+
+      {/* Copiar parametrización de otra empresa — admin/superadmin, con empresa activa */}
+      {canManageCompany && company?.id && (
+        <div className="mt-6">
+          <CopyConfigPanel destCompanyId={company.id} />
+        </div>
+      )}
 
       {/* Bitácora de cambios — solo admin/superadmin (actividad de toda la empresa) */}
       {canManageCompany && (
