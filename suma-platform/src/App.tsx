@@ -8,6 +8,8 @@ import { LoadingScreen } from '@/components/ui';
 import { useAppStore } from '@/store/AppStore';
 import { supabase } from '@/services/supabase';
 import { getCurrentUser, getCurrentCompany, getCompanyModules } from '@/services/auth';
+import { getAssuranceStatus } from '@/services/mfa';
+import TwoFactorChallenge from '@/components/security/TwoFactorChallenge';
 
 // Páginas públicas
 import Home from '@/pages/public/Home';
@@ -60,14 +62,26 @@ export default function App() {
 
         if (session?.user) {
           try {
-            const [user, company, modules] = await Promise.all([
-              getCurrentUser(),
-              getCurrentCompany(),
-              getCompanyModules(),
-            ]);
-            dispatch({ type: 'SET_USER', payload: user });
-            dispatch({ type: 'SET_COMPANY', payload: company });
-            dispatch({ type: 'SET_MODULES', payload: modules });
+            // Si la sesión tiene 2FA pendiente (aal1 con factor activo),
+            // bloqueamos el portal y pedimos el código (no cargamos datos).
+            let needsStepUp = false;
+            try {
+              needsStepUp = (await getAssuranceStatus()).needsStepUp;
+            } catch {
+              needsStepUp = false;
+            }
+            if (needsStepUp) {
+              dispatch({ type: 'SET_MFA_PENDING', payload: true });
+            } else {
+              const [user, company, modules] = await Promise.all([
+                getCurrentUser(),
+                getCurrentCompany(),
+                getCompanyModules(),
+              ]);
+              dispatch({ type: 'SET_USER', payload: user });
+              dispatch({ type: 'SET_COMPANY', payload: company });
+              dispatch({ type: 'SET_MODULES', payload: modules });
+            }
           } catch {
             dispatch({ type: 'RESET' });
           }
@@ -85,13 +99,25 @@ export default function App() {
     try {
       const res = supabase.auth.onAuthStateChange(
         async (event, session) => {
-          if (event === 'SIGNED_IN' && session) {
+          if ((event === 'SIGNED_IN' || event === 'MFA_CHALLENGE_VERIFIED') && session) {
             try {
+              // No cargar el portal si todavía falta el segundo factor.
+              let needsStepUp = false;
+              try {
+                needsStepUp = (await getAssuranceStatus()).needsStepUp;
+              } catch {
+                needsStepUp = false;
+              }
+              if (needsStepUp) {
+                dispatch({ type: 'SET_MFA_PENDING', payload: true });
+                return;
+              }
               const [user, company, modules] = await Promise.all([
                 getCurrentUser(),
                 getCurrentCompany(),
                 getCompanyModules(),
               ]);
+              dispatch({ type: 'SET_MFA_PENDING', payload: false });
               dispatch({ type: 'SET_USER', payload: user });
               dispatch({ type: 'SET_COMPANY', payload: company });
               dispatch({ type: 'SET_MODULES', payload: modules });
@@ -114,6 +140,32 @@ export default function App() {
   }, [dispatch]);
 
   if (state.isLoading) return <LoadingScreen />;
+
+  // Puerta de 2FA: si la sesión está pendiente del segundo factor, no se
+  // muestra el portal hasta que el usuario escriba el código.
+  if (state.mfaPending) {
+    return (
+      <TwoFactorChallenge
+        onVerified={async () => {
+          try {
+            const [user, company, modules] = await Promise.all([
+              getCurrentUser(),
+              getCurrentCompany(),
+              getCompanyModules(),
+            ]);
+            dispatch({ type: 'SET_USER', payload: user });
+            dispatch({ type: 'SET_COMPANY', payload: company });
+            dispatch({ type: 'SET_MODULES', payload: modules });
+          } catch {
+            /* noop */
+          } finally {
+            dispatch({ type: 'SET_MFA_PENDING', payload: false });
+          }
+        }}
+        onCancel={() => dispatch({ type: 'RESET' })}
+      />
+    );
+  }
 
   return (
     <BrowserRouter>

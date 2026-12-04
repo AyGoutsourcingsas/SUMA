@@ -4,12 +4,14 @@
 import { useState } from 'react';
 import { Building2, Users, Settings2, Save } from 'lucide-react';
 import { Card, CardHeader, CardBody, Field, Button, Badge, Alert } from '@/components/ui';
-import { useAppStore } from '@/store/AppStore';
+import { useAppStore, useIsSuperAdmin } from '@/store/AppStore';
 import { MODULE_STATUS_LABELS, MODULE_STATUS_COLORS } from '@/config/brand';
+import TwoFactorSetup from '@/components/security/TwoFactorSetup';
 
 export default function CompanySettings() {
   const { state } = useAppStore();
   const { company, user, modules } = state;
+  const isSuperAdmin = useIsSuperAdmin();
   const [saved, setSaved] = useState(false);
 
   const handleSave = (e: React.FormEvent) => {
@@ -70,6 +72,11 @@ export default function CompanySettings() {
           </div>
         </CardBody>
       </Card>
+
+      {/* Seguridad — 2FA (obligatorio para superadmin) */}
+      <div className="mb-6">
+        <TwoFactorSetup required={isSuperAdmin} />
+      </div>
 
       {/* Módulos */}
       <Card>

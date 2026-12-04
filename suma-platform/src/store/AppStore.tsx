@@ -11,6 +11,9 @@ interface AppState {
   theme: 'light' | 'dark';
   isLoading: boolean;
   error: string | null;
+  // 2FA: la sesión existe pero está en aal1 y el usuario tiene 2FA activo;
+  // debe escribir el código (step-up) antes de entrar al portal.
+  mfaPending: boolean;
 }
 
 type AppAction =
@@ -20,6 +23,7 @@ type AppAction =
   | { type: 'SET_THEME'; payload: 'light' | 'dark' }
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'SET_ERROR'; payload: string | null }
+  | { type: 'SET_MFA_PENDING'; payload: boolean }
   | { type: 'RESET' };
 
 const initialState: AppState = {
@@ -29,6 +33,7 @@ const initialState: AppState = {
   theme: (localStorage.getItem('suma-theme') as 'light' | 'dark') ?? 'light',
   isLoading: true,
   error: null,
+  mfaPending: false,
 };
 
 function appReducer(state: AppState, action: AppAction): AppState {
@@ -51,6 +56,8 @@ function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, isLoading: action.payload };
     case 'SET_ERROR':
       return { ...state, error: action.payload };
+    case 'SET_MFA_PENDING':
+      return { ...state, mfaPending: action.payload };
     case 'RESET':
       return { ...initialState, theme: state.theme, isLoading: false };
     default:

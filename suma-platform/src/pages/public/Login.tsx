@@ -7,6 +7,7 @@ import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { Button, Field, Alert, Logo } from '@/components/ui';
 import { signIn } from '@/services/auth';
 import { getCurrentUser, getCurrentCompany, getCompanyModules } from '@/services/auth';
+import { getAssuranceStatus } from '@/services/mfa';
 import { useAppStore } from '@/store/AppStore';
 
 export default function Login() {
@@ -24,6 +25,20 @@ export default function Login() {
     setLoading(true);
     try {
       await signIn(email, password);
+
+      // ¿La cuenta tiene 2FA activo? Si la sesión quedó en aal1 y requiere aal2,
+      // pedimos el código antes de cargar el portal (no navegamos aún).
+      let needsStepUp = false;
+      try {
+        needsStepUp = (await getAssuranceStatus()).needsStepUp;
+      } catch {
+        needsStepUp = false; // si MFA no está disponible, seguimos normal
+      }
+      if (needsStepUp) {
+        dispatch({ type: 'SET_MFA_PENDING', payload: true });
+        return; // App.tsx muestra el reto de 2FA
+      }
+
       const [user, company, modules] = await Promise.all([
         getCurrentUser(),
         getCurrentCompany(),
