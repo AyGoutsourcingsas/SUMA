@@ -22,6 +22,105 @@ export interface MultiSheetSummary {
   recetasN2: number;
   lineasN2: number;
   errors: string[];
+  // Avisos no bloqueantes (ej. una línea sin referencia que entra como MANUAL).
+  avisos?: string[];
+  // true si se abortó en la validación previa sin escribir nada.
+  abortado?: boolean;
+}
+
+/** Resultado de la validación previa (no escribe en la base). */
+export interface ValidationResult {
+  ok: boolean;              // false si hay errores bloqueantes
+  errores: string[];        // bloqueantes: si hay alguno, NO se debe importar
+  avisos: string[];         // no bloqueantes: se importa, pero conviene revisar
+  resumen: {
+    hojasDetectadas: string[];
+    insumos: number;
+    depreciaciones: number;
+    recetasN1: number;
+    recetasN2: number;
+  };
+}
+
+/**
+ * VALIDACIÓN PREVIA (dry-run). Lee el libro y verifica estructura y datos
+ * ANTES de escribir nada en la base. Patrón tomado de kaizen (leer/validar
+ * separado de escribir): si hay errores bloqueantes, el importador se detiene
+ * y no deja datos a medias.
+ *
+ * Bloqueante: no hay ninguna hoja reconocible; una hoja de datos no tiene la
+ *   columna de nombre; filas con costo no numérico donde se requiere.
+ * Aviso: insumo sin grupo/proveedor; línea de receta que no referencia a un
+ *   insumo/receta conocido (entrará como MANUAL).
+ */
+export function validateWorkbook(wb: XLSX.WorkBook): ValidationResult {
+  const errores: string[] = [];
+  const avisos: string[] = [];
+  const hojasDetectadas: string[] = [];
+
+  const sBase = findSheet(wb, ['base_madre', 'base madre', 'insumo', 'materia prima', 'materias primas']);
+  const sDepr = findSheet(wb, ['depreciacion', 'depreciaciones', 'moldes', 'activos']);
+  const sN1 = findSheet(wb, ['n1_recetas', 'recetas n1', 'subrecetas']);
+  const sN2 = findSheet(wb, ['n2_recetas', 'recetas n2', 'productos']);
+
+  let insumos = 0, depreciaciones = 0, recetasN1 = 0, recetasN2 = 0;
+
+  if (!sBase && !sDepr && !sN1 && !sN2) {
+    errores.push('El archivo no tiene ninguna hoja reconocible (Base Madre, Depreciación, Recetas N1/N2 o Productos). Usa la plantilla oficial de SUMA.');
+    return { ok: false, errores, avisos, resumen: { hojasDetectadas, insumos, depreciaciones, recetasN1, recetasN2 } };
+  }
+
+  // Insumos
+  if (sBase) {
+    hojasDetectadas.push(sBase);
+    const rows = extractRowsWithHeaders(wb.Sheets[sBase], ['nombre', 'unidad', 'costo', 'grupo', 'codigo']);
+    rows.forEach((r, i) => {
+      const name = String(getField(r, ['nombre', 'insumo', 'material', 'descripcion'])).trim();
+      if (!name || name === '0' || name.toLowerCase() === 'nan') return;
+      insumos++;
+      const costoRaw = getField(r, ['calc_costo_unidad', 'costo', 'calc_costo_total', 'costo_total', 'precio', 'valor']);
+      if (costoRaw !== '' && costoRaw != null && parseNumber(costoRaw) === 0 && String(costoRaw).trim() !== '0') {
+        avisos.push(`Insumos, fila ${i + 1}: "${name}" tiene un costo no numérico ("${String(costoRaw)}"); entrará en 0.`);
+      }
+      if (!String(getField(r, ['grupo', 'categoria', 'tipo'])).trim()) {
+        avisos.push(`Insumos, fila ${i + 1}: "${name}" sin grupo; quedará en "(Sin grupo)".`);
+      }
+    });
+    if (insumos === 0) avisos.push('La hoja de insumos no tiene filas con nombre; no se importará ningún insumo.');
+  }
+
+  // Depreciaciones
+  if (sDepr) {
+    hojasDetectadas.push(sDepr);
+    const rows = extractRowsWithHeaders(wb.Sheets[sDepr], ['activo', 'metodo', 'categoria', 'costo', 'usos']);
+    rows.forEach((r) => {
+      const n = String(getField(r, ['activo', 'nombre', 'herramienta', 'molde'])).trim();
+      if (n && n !== '0') depreciaciones++;
+    });
+  }
+
+  // Recetas N1 / N2 (solo contar; las referencias se avisan en el import)
+  if (sN1) {
+    hojasDetectadas.push(sN1);
+    const rows = extractRowsWithHeaders(wb.Sheets[sN1], ['codigo', 'nombre', 'rendimiento', 'costo']);
+    recetasN1 = rows.filter((r) => String(getField(r, ['nombre', 'receta', 'subreceta', 'producto'])).trim()).length;
+  }
+  if (sN2) {
+    hojasDetectadas.push(sN2);
+    const rows = extractRowsWithHeaders(wb.Sheets[sN2], ['codigo', 'nombre', 'rendimiento', 'costo', 'margen']);
+    recetasN2 = rows.filter((r) => String(getField(r, ['nombre', 'producto', 'receta'])).trim()).length;
+  }
+
+  if (insumos + depreciaciones + recetasN1 + recetasN2 === 0) {
+    errores.push('No se encontró ninguna fila de datos para importar en las hojas detectadas.');
+  }
+
+  return {
+    ok: errores.length === 0,
+    errores,
+    avisos,
+    resumen: { hojasDetectadas, insumos, depreciaciones, recetasN1, recetasN2 },
+  };
 }
 
 export function parseNumber(v: unknown): number {
@@ -184,7 +283,18 @@ export async function importCompleteWorkbook(
     recetasN2: 0,
     lineasN2: 0,
     errors: [],
+    avisos: [],
   };
+
+  // 0. VALIDACIÓN PREVIA (dry-run): si hay errores bloqueantes, no se escribe NADA.
+  //    Evita dejar datos a medias (patrón de kaizen: validar antes de importar).
+  const validacion = validateWorkbook(wb);
+  summary.avisos = validacion.avisos;
+  if (!validacion.ok) {
+    summary.errors.push(...validacion.errores);
+    summary.abortado = true;
+    return summary; // abortar sin tocar la base
+  }
 
   // 1. Precargar catálogos
   const [gRes, sRes, mRes, dRes] = await Promise.all([

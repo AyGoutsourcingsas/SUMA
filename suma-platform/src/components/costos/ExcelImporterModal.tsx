@@ -153,7 +153,12 @@ export function ExcelImporterModal({ isOpen, onClose, onImportSuccess }: Props) 
     try {
       const res = await importCompleteWorkbook(companyId, workbook);
       setMultiSummary(res);
-      onImportSuccess(res.insumos + res.depreciaciones + res.recetasN1 + res.recetasN2);
+      if (res.abortado) {
+        // La validación previa detuvo la importación: no se escribió nada.
+        setError('No se importó nada: revisa los errores de abajo y vuelve a subir el archivo corregido.');
+      } else {
+        onImportSuccess(res.insumos + res.depreciaciones + res.recetasN1 + res.recetasN2);
+      }
     } catch (err: any) {
       setError(err?.message || 'Error al importar las hojas del archivo Excel.');
     } finally {
@@ -526,17 +531,30 @@ export function ExcelImporterModal({ isOpen, onClose, onImportSuccess }: Props) 
                 </div>
 
                 {multiSummary.errors.length > 0 && (
-                  <div className="max-h-24 overflow-y-auto text-xs text-red-500 bg-red-50 dark:bg-red-950 p-2 rounded-lg text-left">
-                    {multiSummary.errors.map((err, i) => <p key={i}>{err}</p>)}
+                  <div className="max-h-28 overflow-y-auto text-xs text-red-600 bg-red-50 dark:bg-red-950 p-2 rounded-lg text-left">
+                    <p className="font-semibold mb-1">
+                      {multiSummary.abortado ? 'No se importó nada (errores bloqueantes):' : 'Errores:'}
+                    </p>
+                    {multiSummary.errors.map((err, i) => <p key={i}>• {err}</p>)}
+                  </div>
+                )}
+
+                {multiSummary.avisos && multiSummary.avisos.length > 0 && (
+                  <div className="max-h-28 overflow-y-auto text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950 p-2 rounded-lg text-left">
+                    <p className="font-semibold mb-1">Avisos ({multiSummary.avisos.length}) — se importó, pero revisa:</p>
+                    {multiSummary.avisos.slice(0, 50).map((a, i) => <p key={i}>• {a}</p>)}
+                    {multiSummary.avisos.length > 50 && <p className="italic">… y {multiSummary.avisos.length - 50} más.</p>}
                   </div>
                 )}
 
                 <Button
                   size="lg"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  className={multiSummary.abortado
+                    ? 'bg-gray-500 hover:bg-gray-600 text-white font-bold'
+                    : 'bg-emerald-600 hover:bg-emerald-700 text-white font-bold'}
                   onClick={() => { onClose(); resetState(); }}
                 >
-                  Finalizar y Ver en Costos
+                  {multiSummary.abortado ? 'Cerrar y corregir el archivo' : 'Finalizar y Ver en Costos'}
                 </Button>
               </div>
             )}
