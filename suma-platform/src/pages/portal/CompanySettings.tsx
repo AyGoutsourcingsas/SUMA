@@ -4,14 +4,16 @@
 import { useState } from 'react';
 import { Building2, Users, Settings2, Save } from 'lucide-react';
 import { Card, CardHeader, CardBody, Field, Button, Badge, Alert } from '@/components/ui';
-import { useAppStore, useIsSuperAdmin } from '@/store/AppStore';
+import { useAppStore, useIsSuperAdmin, useCanManageCompany } from '@/store/AppStore';
 import { MODULE_STATUS_LABELS, MODULE_STATUS_COLORS } from '@/config/brand';
 import TwoFactorSetup from '@/components/security/TwoFactorSetup';
+import AuditLogPanel from '@/components/security/AuditLogPanel';
 
 export default function CompanySettings() {
   const { state } = useAppStore();
   const { company, user, modules } = state;
   const isSuperAdmin = useIsSuperAdmin();
+  const canManageCompany = useCanManageCompany();
   const [saved, setSaved] = useState(false);
 
   const handleSave = (e: React.FormEvent) => {
@@ -106,6 +108,13 @@ export default function CompanySettings() {
           )}
         </CardBody>
       </Card>
+
+      {/* Bitácora de cambios — solo admin/superadmin (actividad de toda la empresa) */}
+      {canManageCompany && (
+        <div className="mt-6">
+          <AuditLogPanel title="Historial de cambios de la empresa" />
+        </div>
+      )}
     </div>
   );
 }
