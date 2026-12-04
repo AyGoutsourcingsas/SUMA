@@ -37,7 +37,16 @@ export interface Location {
   address?: string | null;
   is_default: boolean;
   is_active: boolean;
+  cost_policy?: CostPolicy | null;   // null = hereda la política de la empresa
   created_at: string;
+}
+
+export interface LocationInput {
+  name: string;
+  code?: string | null;
+  address?: string | null;
+  is_default?: boolean;
+  cost_policy?: CostPolicy | null;
 }
 
 export type MovementType =
@@ -113,13 +122,53 @@ export async function fetchLocations(): Promise<Location[]> {
   return data ?? [];
 }
 
-export async function createLocation(companyId: string, name: string, code?: string): Promise<Location> {
+export async function createLocation(companyId: string, input: string | LocationInput, code?: string): Promise<Location> {
+  // Compatibilidad: acepta (companyId, nombre, code) o (companyId, {LocationInput}).
+  const payload: Record<string, unknown> =
+    typeof input === 'string'
+      ? { company_id: companyId, name: input, code: code ?? null }
+      : {
+          company_id: companyId,
+          name: input.name,
+          code: input.code ?? null,
+          address: input.address ?? null,
+          is_default: input.is_default ?? false,
+          cost_policy: input.cost_policy ?? null,
+        };
+
+  // Si esta sede se marca como predeterminada, quitar el flag a las demás.
+  if (typeof input !== 'string' && input.is_default) {
+    await supabase.from('locations').update({ is_default: false }).eq('company_id', companyId);
+  }
+
+  const { data, error } = await supabase.from('locations').insert(payload).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateLocation(companyId: string, id: string, input: LocationInput): Promise<Location> {
+  if (input.is_default) {
+    await supabase.from('locations').update({ is_default: false }).eq('company_id', companyId).neq('id', id);
+  }
   const { data, error } = await supabase
     .from('locations')
-    .insert({ company_id: companyId, name, code: code ?? null })
+    .update({
+      name: input.name,
+      code: input.code ?? null,
+      address: input.address ?? null,
+      is_default: input.is_default ?? false,
+      cost_policy: input.cost_policy ?? null,
+    })
+    .eq('id', id)
     .select().single();
   if (error) throw error;
   return data;
+}
+
+/** Desactiva una sede (soft delete: no borra, para no perder movimientos). */
+export async function deactivateLocation(id: string): Promise<void> {
+  const { error } = await supabase.from('locations').update({ is_active: false }).eq('id', id);
+  if (error) throw error;
 }
 
 // ─────────────────────────────────────────
