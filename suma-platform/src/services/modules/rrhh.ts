@@ -144,7 +144,7 @@ export async function createEmployeeAccess(input: {
   const token = session?.access_token;
   if (!token) throw new Error('No hay sesión activa.');
 
-  const res = await fetch('/.netlify/functions/create-employee-access', {
+  const res = await fetch('/api/create-employee-access', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(input),
