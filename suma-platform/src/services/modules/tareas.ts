@@ -61,7 +61,7 @@ export async function createTask(companyId: string, input: TaskInput): Promise<v
   if (error) throw error;
 }
 
-export async function updateTask(id: string, patch: TaskInput): Promise<void> {
+export async function updateTask(id: string, patch: Partial<TaskInput>): Promise<void> {
   const payload: Record<string, unknown> = { ...patch };
   if (patch.status === 'completada') { payload.completed_at = new Date().toISOString(); payload.progress = 100; }
   const { error } = await supabase.from('tasks').update(payload).eq('id', id);
