@@ -103,9 +103,12 @@ export default function App() {
     try {
       const res = supabase.auth.onAuthStateChange(
         async (event, session) => {
-          if ((event === 'SIGNED_IN' || event === 'MFA_CHALLENGE_VERIFIED') && session) {
+          // Importante: NO escuchamos MFA_CHALLENGE_VERIFIED aquí. Ese evento lo
+          // maneja la pantalla de 2FA (onVerified). Re-evaluarlo aquí causaba una
+          // carrera que devolvía al usuario al login tras poner el código.
+          if (event === 'SIGNED_IN' && session) {
             try {
-              // No cargar el portal si todavía falta el segundo factor.
+              // En login fresco: si la cuenta tiene 2FA, pedir el código antes del portal.
               let needsStepUp = false;
               try {
                 needsStepUp = (await getAssuranceStatus()).needsStepUp;
@@ -151,19 +154,20 @@ export default function App() {
     return (
       <TwoFactorChallenge
         onVerified={async () => {
+          // Tras verificar el 2FA, la sesión ya está en aal2. Cargamos el
+          // usuario y SOLO si carga bien quitamos la puerta de 2FA. Si falla
+          // la carga, dejamos la puerta puesta (no caer al login con user=null).
           try {
-            const [user, company, modules] = await Promise.all([
-              getCurrentUser(),
-              getCurrentCompany(),
-              getCompanyModules(),
-            ]);
+            const user = await getCurrentUser();
+            if (!user) throw new Error('No se pudo cargar el perfil del usuario.');
+            const [company, modules] = await Promise.all([getCurrentCompany(), getCompanyModules()]);
             dispatch({ type: 'SET_USER', payload: user });
             dispatch({ type: 'SET_COMPANY', payload: company });
             dispatch({ type: 'SET_MODULES', payload: modules });
-          } catch {
-            /* noop */
-          } finally {
             dispatch({ type: 'SET_MFA_PENDING', payload: false });
+          } catch (e) {
+            // Mantener la puerta; el reto mostrará que algo falló al cargar.
+            throw e;
           }
         }}
         onCancel={() => dispatch({ type: 'RESET' })}

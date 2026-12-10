@@ -88,3 +88,22 @@ export async function fetchCompanyOverview(companyId: string): Promise<CompanyOv
   if (error) throw error;
   return data as CompanyOverview;
 }
+
+export interface AdminCompanyUser {
+  auth_id: string;
+  name: string | null;
+  email: string | null;
+  role: string;
+  status: string;
+}
+
+/** Usuarios de una empresa (para el panel del superadmin). */
+export async function fetchCompanyUsers(companyId: string): Promise<AdminCompanyUser[]> {
+  const { data, error } = await supabase
+    .from('company_users')
+    .select('auth_id, name, email, role, status')
+    .eq('company_id', companyId)
+    .order('name');
+  if (error) throw error;
+  return (data ?? []) as AdminCompanyUser[];
+}
