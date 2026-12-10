@@ -16,9 +16,10 @@ import { fetchEmployees, type Employee } from '@/services/modules/rrhh';
 import {
   punch, fetchTimeEntries, computeWorkedHours,
   fetchIncapacities, createIncapacity, setIncapacityStatus,
-  fetchPayrollParams, savePayrollParams, runPayroll, fetchPayrollRuns, fetchPayslips,
+  fetchPayrollParams, savePayrollParams, runPayroll, fetchPayrollRuns, fetchPayslips, markPayslipSent,
   type TimeEntry, type TimeEvent, type Incapacity, type PayrollParams, type PayrollRun, type Payslip,
 } from '@/services/modules/nomina';
+import { sendEmail } from '@/services/email';
 
 type Tab = 'productividad' | 'incapacidades' | 'nomina';
 const YEAR = new Date().getFullYear();
@@ -265,6 +266,24 @@ function NominaTab({ companyId, isAdmin, setError, setInfo }: {
     finally { setWorking(false); }
   };
 
+  const sendPayslip = async (p: Payslip, per: string) => {
+    setError(null); setInfo(null);
+    if (!p.employee_email) { setError(`${p.employee_name} no tiene correo registrado. Agrégalo en RRHH/empleados.`); return; }
+    try {
+      const r = await sendEmail({
+        to: p.employee_email,
+        subject: `Recibo de nómina — ${per}`,
+        html: payslipHtml(p, per),
+      });
+      if (!r.success) throw new Error('El servicio de correo no aceptó el envío.');
+      await markPayslipSent(p.id);
+      if (selectedRun) setPayslips(await fetchPayslips(selectedRun));
+      setInfo(`Recibo de ${p.employee_name} enviado a ${p.employee_email}.`);
+    } catch (e: any) {
+      setError(e?.message || 'No se pudo enviar el recibo. ¿Configuraste Resend (RESEND_API_KEY) en Netlify?');
+    }
+  };
+
   return (
     <div className="space-y-5">
       {!params && (
@@ -314,7 +333,14 @@ function NominaTab({ companyId, isAdmin, setError, setInfo }: {
                     <td className="font-mono text-sm">{formatCOP(p.total_devengado)}</td>
                     <td className="font-mono text-sm text-red-500">-{formatCOP(p.total_deducido)}</td>
                     <td className="font-mono font-bold text-green-600">{formatCOP(p.neto_pagar)}</td>
-                    <td><Button size="xs" variant="ghost" onClick={() => printPayslip(p, period)} leftIcon={<Download className="w-3.5 h-3.5" />}>PDF</Button></td>
+                    <td>
+                      <div className="flex items-center gap-1">
+                        <Button size="xs" variant="ghost" onClick={() => printPayslip(p, period)} leftIcon={<Download className="w-3.5 h-3.5" />}>PDF</Button>
+                        <Button size="xs" variant="ghost" onClick={() => sendPayslip(p, period)} leftIcon={<FileText className="w-3.5 h-3.5" />} title={p.sent_at ? 'Reenviar' : 'Enviar por correo'}>
+                          {p.sent_at ? 'Reenviar' : 'Enviar'}
+                        </Button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -368,13 +394,13 @@ function ParamsModal({ companyId, current, onClose, onSaved, setError }: {
   );
 }
 
-// Genera el recibo imprimible (el usuario guarda como PDF).
-function printPayslip(p: Payslip, period: string) {
+// HTML del recibo (compartido por impresión PDF y envío por correo).
+function payslipHtml(p: Payslip, period: string): string {
   const rows = (obj: Record<string, number>) =>
     Object.entries(obj).map(([k, v]) => `<tr><td>${k.replace(/_/g, ' ')}</td><td style="text-align:right">${formatCOP(v)}</td></tr>`).join('');
-  const html = `
-    <html><head><title>Recibo ${p.employee_name} ${period}</title>
-    <style>body{font-family:system-ui;padding:40px;color:#111} h1{font-size:18px} table{width:100%;border-collapse:collapse;margin:12px 0} td{padding:6px 0;border-bottom:1px solid #eee;font-size:14px} .tot{font-weight:700;font-size:16px}</style>
+  return `
+    <html><head><meta charset="utf-8"><title>Recibo ${p.employee_name} ${period}</title>
+    <style>body{font-family:system-ui,Arial,sans-serif;padding:40px;color:#111} h1{font-size:18px} table{width:100%;border-collapse:collapse;margin:12px 0} td{padding:6px 0;border-bottom:1px solid #eee;font-size:14px} .tot{font-weight:700;font-size:16px}</style>
     </head><body>
     <h1>Recibo de nómina — ${period}</h1>
     <p><strong>${p.employee_name}</strong> · Días trabajados: ${p.worked_days}${p.incap_days ? ` (+${p.incap_days} incapacidad)` : ''}</p>
@@ -383,6 +409,10 @@ function printPayslip(p: Payslip, period: string) {
     <h2>Neto a pagar: ${formatCOP(p.neto_pagar)}</h2>
     <p style="font-size:11px;color:#888;margin-top:20px">Provisiones empleador (no deducidas): ${Object.entries(p.provisiones).map(([k, v]) => `${k.replace(/_/g, ' ')} ${formatCOP(v)}`).join(' · ')}</p>
     </body></html>`;
+}
+
+// Genera el recibo imprimible (el usuario guarda como PDF).
+function printPayslip(p: Payslip, period: string) {
   const w = window.open('', '_blank');
-  if (w) { w.document.write(html); w.document.close(); w.focus(); w.print(); }
+  if (w) { w.document.write(payslipHtml(p, period)); w.document.close(); w.focus(); w.print(); }
 }
