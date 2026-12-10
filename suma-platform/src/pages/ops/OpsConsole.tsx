@@ -13,6 +13,7 @@ import {
   StatCard, Spinner
 } from '@/components/ui';
 import { supabase } from '@/services/supabase';
+import { convertApplicationToCompany } from '@/services/applications';
 import { formatCOP, APP_STATUS_LABELS } from '@/config/brand';
 import type { Application, ApplicationStatus } from '@/types/domain';
 
@@ -93,6 +94,22 @@ export default function OpsConsole() {
   useEffect(() => {
     loadApplications();
   }, []);
+
+  const handleCreateCompany = async () => {
+    if (!selectedApp) return;
+    if (!confirm(`¿Crear la empresa "${selectedApp.company_name}" (NIT ${selectedApp.nit}) y activar sus módulos contratados?`)) return;
+    setUpdating(true);
+    try {
+      await convertApplicationToCompany(selectedApp.id);
+      alert('Empresa creada y módulos activados. Revísala en el panel "Empresas y usuarios".');
+      setSelectedApp(null);
+      loadApplications();
+    } catch (err: any) {
+      alert('No se pudo crear la empresa: ' + err.message);
+    } finally {
+      setUpdating(false);
+    }
+  };
 
   const handleUpdateStatus = async (newStatus: ApplicationStatus) => {
     if (!selectedApp) return;
@@ -355,6 +372,24 @@ export default function OpsConsole() {
                 </p>
               </div>
             </div>
+
+            {/* Crear empresa desde la solicitud (alta híbrida) */}
+            {!selectedApp.company_id && (
+              <div className="rounded-xl border border-suma-200 dark:border-suma-800 bg-suma-50 dark:bg-suma-950 p-4">
+                <p className="text-sm text-gray-700 dark:text-gray-300 mb-3">
+                  Convierte esta solicitud en una empresa: se crea con su NIT, se siembran sus
+                  catálogos base y se activan los módulos contratados. (Los usuarios se crean aparte.)
+                </p>
+                <Button onClick={handleCreateCompany} loading={updating} leftIcon={<Building2 className="w-4 h-4" />}>
+                  Crear empresa desde esta solicitud
+                </Button>
+              </div>
+            )}
+            {selectedApp.company_id && (
+              <div className="rounded-xl border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-950 p-3 text-sm text-green-800 dark:text-green-300">
+                ✓ Esta solicitud ya tiene empresa creada.
+              </div>
+            )}
 
             {/* Cambio de Estado */}
             <div>

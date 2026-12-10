@@ -176,7 +176,7 @@ export function PublicLayout() {
 import {
   LayoutDashboard, Users, CheckSquare, ListChecks, Wallet,
   Calculator, TrendingUp, Settings, ShieldCheck, Building,
-  LogOut, Bell, Building2, CreditCard,
+  LogOut, Bell, Building2, CreditCard, Inbox,
 } from 'lucide-react';
 import { useAppStore as _useAppStore, useIsSuperAdmin, useCanManageCompany, useRoleLabel } from '@/store/AppStore';
 import { signOut, listCompanies } from '@/services/auth';
@@ -305,7 +305,14 @@ export function PortalLayout() {
                 icon={<Building className="w-5 h-5" />}
                 label="Empresas y usuarios"
                 collapsed={!sidebarOpen}
-                active={location.pathname.startsWith('/ops')}
+                active={location.pathname === '/ops'}
+              />
+              <NavItem
+                href="/ops/solicitudes"
+                icon={<Inbox className="w-5 h-5" />}
+                label="Solicitudes"
+                collapsed={!sidebarOpen}
+                active={location.pathname.startsWith('/ops/solicitudes')}
               />
               <NavItem
                 href="/portal/modulos/cobros"
