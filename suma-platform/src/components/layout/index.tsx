@@ -26,7 +26,7 @@ function PublicHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/90 dark:bg-gray-900/90 backdrop-blur-md border-b border-gray-200 dark:border-gray-800">
+    <header className="sticky top-0 z-40 bg-white/90 dark:bg-ink-800/90 backdrop-blur-md border-b border-gray-200 dark:border-ink-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
@@ -160,7 +160,7 @@ function PublicFooter() {
 
 export function PublicLayout() {
   return (
-    <div className="min-h-screen flex flex-col bg-white dark:bg-gray-950">
+    <div className="min-h-screen flex flex-col bg-white dark:bg-ink">
       <PublicHeader />
       <main className="flex-1">
         <Outlet />
@@ -229,13 +229,13 @@ export function PortalLayout() {
   };
 
   return (
-    <div className="flex h-screen bg-gray-50 dark:bg-gray-950 overflow-hidden">
+    <div className="flex h-screen bg-gray-50 dark:bg-ink overflow-hidden">
       {/* Sidebar */}
       <aside
-        className={`${sidebarOpen ? 'w-64' : 'w-16'} flex-shrink-0 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 flex flex-col transition-all duration-200`}
+        className={`${sidebarOpen ? 'w-64' : 'w-16'} flex-shrink-0 bg-white dark:bg-ink-800 border-r border-gray-200 dark:border-ink-border flex flex-col transition-all duration-200`}
       >
         {/* Logo */}
-        <div className="h-16 flex items-center px-4 border-b border-gray-200 dark:border-gray-800">
+        <div className="h-16 flex items-center px-4 border-b border-gray-200 dark:border-ink-border">
           {sidebarOpen ? (
             <Logo size="sm" />
           ) : (
@@ -290,7 +290,7 @@ export function PortalLayout() {
         </nav>
 
         {/* Footer sidebar */}
-        <div className="border-t border-gray-200 dark:border-gray-800 p-3 space-y-1">
+        <div className="border-t border-gray-200 dark:border-ink-border p-3 space-y-1">
           {sidebarOpen && state.company && (
             <div className="flex items-center gap-2 px-2 py-1.5 mb-1">
               <Building2 className="w-4 h-4 text-gray-400 flex-shrink-0" />
@@ -315,7 +315,7 @@ export function PortalLayout() {
       {/* Main */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar */}
-        <header className="h-16 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center px-4 gap-4 flex-shrink-0">
+        <header className="h-16 bg-white dark:bg-ink-800 border-b border-gray-200 dark:border-ink-border flex items-center px-4 gap-4 flex-shrink-0">
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
@@ -340,7 +340,7 @@ export function PortalLayout() {
           </button>
 
           {state.user && (
-            <div className="flex items-center gap-2 pl-3 border-l border-gray-200 dark:border-gray-700">
+            <div className="flex items-center gap-2 pl-3 border-l border-gray-200 dark:border-ink-border">
               <div className="w-8 h-8 rounded-full bg-suma-600 flex items-center justify-center">
                 <span className="text-white text-sm font-semibold">
                   {state.user.name?.charAt(0).toUpperCase()}
