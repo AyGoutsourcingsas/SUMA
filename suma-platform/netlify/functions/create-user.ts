@@ -15,15 +15,31 @@
 import { Handler } from '@netlify/functions';
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL = (process.env.VITE_SUPABASE_URL || '').replace(/\/rest\/v1\/?$/, '');
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-
 export const handler: Handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return { statusCode: 405, body: JSON.stringify({ error: 'Use POST.' }) };
   }
+
+  // Leer variables DENTRO del handler (no a nivel de módulo): así toma los
+  // valores del deploy actual y funciona aunque estén marcadas como "secret".
+  // Aceptamos varios nombres por robustez.
+  const SUPABASE_URL = (
+    process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
+  ).trim().replace(/\/rest\/v1\/?$/, '');
+  const SERVICE_KEY = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SERVICE_ROLE_KEY || ''
+  ).trim();
+
   if (!SUPABASE_URL || !SERVICE_KEY) {
-    return { statusCode: 500, body: JSON.stringify({ error: 'Faltan VITE_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en Netlify.' }) };
+    return {
+      statusCode: 500,
+      body: JSON.stringify({
+        error: 'Faltan variables en Netlify.',
+        tiene_url: Boolean(SUPABASE_URL),
+        tiene_service_key: Boolean(SERVICE_KEY),
+        ayuda: 'Agrega VITE_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY y redesplega (Clear cache and deploy).',
+      }),
+    };
   }
 
   // Cliente admin (service_role): omite RLS. Solo en el servidor.
