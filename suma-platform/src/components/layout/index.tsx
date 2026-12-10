@@ -224,8 +224,8 @@ export function PortalLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   // Módulos contratados activos (o en prueba) de la empresa.
-  const activeKeys = new Set(
-    state.modules.filter((m) => m.status === 'activo' || m.status === 'en_prueba').map((m) => m.module_id),
+  const activeKeys = new Set<string>(
+    state.modules.filter((m) => m.status === 'activo' || m.status === 'en_prueba').map((m) => String(m.module_id)),
   );
 
   // Superadmin: ve TODOS los módulos (revisión/QA). Resto: solo los que
