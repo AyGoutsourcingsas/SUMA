@@ -46,3 +46,26 @@ export async function createCompanyUser(input: NewUserInput): Promise<void> {
     throw new Error(detail);
   }
 }
+
+/**
+ * El superadmin fija una contraseña temporal para un usuario (olvido/bloqueo).
+ * Va por Netlify Function con service_role (nunca en el navegador).
+ */
+export async function resetUserPassword(authId: string, password: string): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  if (!token) throw new Error('No hay sesión activa.');
+
+  const res = await fetch('/.netlify/functions/reset-user-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ authId, password }),
+  });
+  const raw = await res.text();
+  let data: any = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { /* no es JSON */ }
+  if (!res.ok) {
+    if (res.status === 404) throw new Error('La función reset-user-password no está desplegada. Haz "Clear cache and deploy" en Netlify.');
+    throw new Error(data?.error || raw || `Error ${res.status}.`);
+  }
+}

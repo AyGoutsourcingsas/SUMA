@@ -107,3 +107,50 @@ export async function fetchCompanyUsers(companyId: string): Promise<AdminCompany
   if (error) throw error;
   return (data ?? []) as AdminCompanyUser[];
 }
+
+// ─────────────────────────────────────────
+// Gestión de empresas y usuarios (migración 026)
+// ─────────────────────────────────────────
+
+/** Tope de usuarios de una empresa y cuántos tiene (según plan). */
+export interface CompanyUserLimit { limit: number; count: number; can_add: boolean }
+export async function fetchCompanyUserLimit(companyId: string): Promise<CompanyUserLimit> {
+  const { data, error } = await supabase.rpc('company_can_add_user', { p_company: companyId });
+  if (error) throw error;
+  return data as CompanyUserLimit;
+}
+
+/** Edita datos de una empresa (NIT no se toca). */
+export async function updateCompany(companyId: string, patch: {
+  name?: string; commercial_name?: string | null; city?: string | null;
+  plan?: string; max_usuarios?: number; max_usuarios_operativos?: number | null;
+}): Promise<void> {
+  const { error } = await supabase.rpc('admin_update_company', {
+    p_company: companyId,
+    p_name: patch.name ?? null,
+    p_commercial_name: patch.commercial_name ?? null,
+    p_city: patch.city ?? null,
+    p_plan: patch.plan ?? null,
+    p_max_usuarios: patch.max_usuarios ?? null,
+    p_max_usuarios_operativos: patch.max_usuarios_operativos ?? null,
+  });
+  if (error) throw error;
+}
+
+/** Bloquea o activa un usuario. status: 'Activo' | 'Suspendido' */
+export async function setUserStatus(authId: string, status: 'Activo' | 'Suspendido'): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_user_status', { p_auth_id: authId, p_status: status });
+  if (error) throw error;
+}
+
+/** Cambia el rol de un usuario de empresa. */
+export async function setUserRole(authId: string, role: 'admin' | 'editor' | 'user' | 'viewer'): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_user_role', { p_auth_id: authId, p_role: role });
+  if (error) throw error;
+}
+
+/** Elimina una empresa y sus datos (cascada). Irreversible. */
+export async function deleteCompany(companyId: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_delete_company', { p_company: companyId });
+  if (error) throw error;
+}

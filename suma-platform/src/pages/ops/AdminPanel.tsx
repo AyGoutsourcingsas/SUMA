@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Building, Plus, RefreshCw, CheckCircle2, Power, Receipt, Inbox, Users as UsersIcon,
-  Zap, ShieldAlert, UserPlus,
+  Zap, ShieldAlert, UserPlus, Trash2, Lock, Unlock, KeyRound, Settings2,
 } from 'lucide-react';
 import {
   Card, CardHeader, CardBody, Button, Badge, Alert, Spinner, Field, SelectField, Modal, EmptyState,
@@ -17,9 +17,11 @@ import { formatCOP } from '@/config/brand';
 import {
   fetchCompanies, fetchCompanyModules, createCompany, setCompanyModule,
   activateAllModules, fetchCompanyOverview, fetchCompanyUsers,
+  fetchCompanyUserLimit, updateCompany, setUserStatus, setUserRole, deleteCompany,
   type AdminCompany, type AdminCompanyModule, type CompanyOverview, type AdminCompanyUser,
+  type CompanyUserLimit,
 } from '@/services/admin';
-import { createCompanyUser } from '@/services/users';
+import { createCompanyUser, resetUserPassword } from '@/services/users';
 import type { CompanyModuleStatus } from '@/types/domain';
 
 const STATUS_VARIANT: Record<CompanyModuleStatus, 'green' | 'blue' | 'yellow' | 'gray'> = {
@@ -40,7 +42,13 @@ export default function AdminPanel() {
   const [modules, setModules] = useState<AdminCompanyModule[]>([]);
   const [overview, setOverview] = useState<CompanyOverview | null>(null);
   const [companyUsers, setCompanyUsers] = useState<AdminCompanyUser[]>([]);
+  const [userLimit, setUserLimit] = useState<CompanyUserLimit | null>(null);
   const [loadingCompany, setLoadingCompany] = useState(false);
+
+  // Modales de gestión
+  const [showEditCompany, setShowEditCompany] = useState(false);
+  const [showDeleteCompany, setShowDeleteCompany] = useState(false);
+  const [resetUser, setResetUser] = useState<AdminCompanyUser | null>(null);
 
   // Crear empresa
   const [showCreate, setShowCreate] = useState(false);
@@ -70,12 +78,13 @@ export default function AdminPanel() {
     setLoadingCompany(true); setError(null);
     // Cada carga es independiente: si una falla (p. ej. overview por una tabla
     // que aún no existe), las demás (módulos, usuarios) igual se muestran.
-    const [m, o, u] = await Promise.allSettled([
-      fetchCompanyModules(id), fetchCompanyOverview(id), fetchCompanyUsers(id),
+    const [m, o, u, lim] = await Promise.allSettled([
+      fetchCompanyModules(id), fetchCompanyOverview(id), fetchCompanyUsers(id), fetchCompanyUserLimit(id),
     ]);
     setModules(m.status === 'fulfilled' ? m.value : []);
     setOverview(o.status === 'fulfilled' ? o.value : null);
     setCompanyUsers(u.status === 'fulfilled' ? u.value : []);
+    setUserLimit(lim.status === 'fulfilled' ? lim.value : null);
     const failed = [m, o, u].find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
     if (failed) setError(failed.reason?.message || 'Parte del detalle no se pudo cargar (revisa que aplicaste todas las migraciones).');
     setLoadingCompany(false);
@@ -151,6 +160,37 @@ export default function AdminPanel() {
     } finally { setCreatingUser(false); }
   };
 
+  const toggleUserStatus = async (u: AdminCompanyUser) => {
+    setError(null); setInfo(null);
+    try {
+      const next = u.status === 'Suspendido' ? 'Activo' : 'Suspendido';
+      await setUserStatus(u.auth_id, next);
+      setInfo(`Usuario ${next === 'Suspendido' ? 'bloqueado' : 'activado'}.`);
+      if (selectedId) await loadCompanyDetail(selectedId);
+    } catch (e: any) { setError(e?.message || 'No se pudo cambiar el estado del usuario.'); }
+  };
+
+  const changeUserRole = async (authId: string, role: 'admin' | 'editor' | 'user' | 'viewer') => {
+    setError(null); setInfo(null);
+    try {
+      await setUserRole(authId, role);
+      setInfo('Rol actualizado.');
+      if (selectedId) await loadCompanyDetail(selectedId);
+    } catch (e: any) { setError(e?.message || 'No se pudo cambiar el rol.'); }
+  };
+
+  const doDeleteCompany = async () => {
+    if (!selectedId) return;
+    setError(null); setInfo(null);
+    try {
+      await deleteCompany(selectedId);
+      setShowDeleteCompany(false);
+      setSelectedId('');
+      setInfo('Empresa eliminada.');
+      await loadCompanies();
+    } catch (e: any) { setError(e?.message || 'No se pudo eliminar la empresa.'); }
+  };
+
   return (
     <div className="page-container">
       <div className="flex items-center justify-between mb-6">
@@ -202,9 +242,18 @@ export default function AdminPanel() {
                   <h2 className="text-xl font-heading font-bold text-gray-900 dark:text-white">{selected.name}</h2>
                   <p className="text-sm text-gray-500">NIT {selected.nit}{selected.city ? ` · ${selected.city}` : ''}</p>
                 </div>
-                <Button size="sm" variant="secondary" onClick={() => setShowUser(true)} leftIcon={<UserPlus className="w-4 h-4" />}>
-                  Crear usuario
-                </Button>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => setShowEditCompany(true)} leftIcon={<Settings2 className="w-4 h-4" />}>
+                    Editar
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setShowUser(true)} leftIcon={<UserPlus className="w-4 h-4" />}>
+                    Crear usuario
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setShowDeleteCompany(true)}
+                    className="text-red-600 hover:bg-red-50 dark:hover:bg-red-950" leftIcon={<Trash2 className="w-4 h-4" />}>
+                    Eliminar
+                  </Button>
+                </div>
               </div>
 
               {/* Resumen 360 */}
@@ -264,26 +313,60 @@ export default function AdminPanel() {
               <Card>
                 <CardHeader>
                   <div className="flex items-center justify-between">
-                    <h3 className="font-semibold text-gray-900 dark:text-white">Usuarios</h3>
-                    <Button size="sm" variant="secondary" onClick={() => setShowUser(true)} leftIcon={<UserPlus className="w-4 h-4" />}>
+                    <div>
+                      <h3 className="font-semibold text-gray-900 dark:text-white">Usuarios</h3>
+                      {userLimit && (
+                        <p className="text-xs text-gray-400 mt-0.5">
+                          {userLimit.count} de {userLimit.limit} usuarios usados
+                          {!userLimit.can_add && ' · tope alcanzado'}
+                        </p>
+                      )}
+                    </div>
+                    <Button size="sm" variant="secondary" onClick={() => setShowUser(true)}
+                      disabled={userLimit ? !userLimit.can_add : false}
+                      leftIcon={<UserPlus className="w-4 h-4" />}>
                       Crear usuario
                     </Button>
                   </div>
                 </CardHeader>
                 <CardBody>
+                  {userLimit && !userLimit.can_add && (
+                    <Alert type="warning" className="mb-3">
+                      Esta empresa alcanzó su tope de usuarios ({userLimit.count}/{userLimit.limit}).
+                      Sube el plan o el tope con el botón <strong>Editar</strong> de la empresa.
+                      El tope sube automáticamente si contratan <strong>Tareas</strong> o <strong>Productividad</strong>.
+                    </Alert>
+                  )}
                   {companyUsers.length === 0 ? (
                     <p className="text-sm text-gray-500">Esta empresa aún no tiene usuarios. Crea el primero.</p>
                   ) : (
                     <div className="space-y-2">
                       {companyUsers.map((u) => (
-                        <div key={u.auth_id} className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-ink-border last:border-0">
-                          <div>
-                            <p className="font-medium text-gray-900 dark:text-white text-sm">{u.name || u.email}</p>
-                            <p className="text-xs text-gray-400">{u.email}</p>
+                        <div key={u.auth_id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-2.5 border-b border-gray-100 dark:border-ink-border last:border-0">
+                          <div className="min-w-0">
+                            <p className="font-medium text-gray-900 dark:text-white text-sm truncate">{u.name || u.email}</p>
+                            <p className="text-xs text-gray-400 truncate">{u.email}</p>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <Badge variant="blue">{u.role}</Badge>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <select
+                              value={['admin', 'editor', 'user', 'viewer'].includes(u.role) ? u.role : 'editor'}
+                              onChange={(e) => changeUserRole(u.auth_id, e.target.value as 'admin' | 'editor' | 'user' | 'viewer')}
+                              className="text-xs px-2 py-1 rounded-lg border border-gray-300 dark:border-ink-border bg-white dark:bg-ink-700 text-gray-700 dark:text-gray-200"
+                              title="Rol del usuario">
+                              <option value="admin">Administrador</option>
+                              <option value="editor">Editor</option>
+                              <option value="user">Usuario</option>
+                              <option value="viewer">Solo lectura</option>
+                            </select>
                             <Badge variant={u.status === 'Activo' ? 'green' : 'gray'}>{u.status}</Badge>
+                            <button onClick={() => toggleUserStatus(u)} title={u.status === 'Suspendido' ? 'Activar' : 'Bloquear'}
+                              className="p-1.5 text-gray-400 hover:text-amber-600 rounded">
+                              {u.status === 'Suspendido' ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                            </button>
+                            <button onClick={() => setResetUser(u)} title="Restablecer contraseña"
+                              className="p-1.5 text-gray-400 hover:text-suma-600 rounded">
+                              <KeyRound className="w-4 h-4" />
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -306,6 +389,42 @@ export default function AdminPanel() {
         <CreateCompanyModal
           form={form} setForm={setForm} creating={creating}
           onClose={() => setShowCreate(false)} onCreate={doCreate} error={error}
+        />
+      )}
+
+      {/* Modal editar empresa */}
+      {showEditCompany && selected && (
+        <EditCompanyModal
+          company={selected}
+          userLimit={userLimit}
+          onClose={() => setShowEditCompany(false)}
+          onSaved={async () => { setShowEditCompany(false); setInfo('Empresa actualizada.'); await loadCompanies(); if (selectedId) await loadCompanyDetail(selectedId); }}
+        />
+      )}
+
+      {/* Modal eliminar empresa */}
+      <Modal isOpen={showDeleteCompany} onClose={() => setShowDeleteCompany(false)} title="Eliminar empresa" size="md">
+        <div className="p-6 space-y-4">
+          <Alert type="error">
+            Esto elimina <strong>{selected?.name}</strong> y <strong>todos sus datos</strong>
+            (empleados, tareas, ventas, inventario, cobros…). Es irreversible.
+          </Alert>
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            ¿Seguro que quieres eliminar esta empresa? Esta acción no se puede deshacer.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setShowDeleteCompany(false)}>Cancelar</Button>
+            <Button variant="danger" onClick={doDeleteCompany} leftIcon={<Trash2 className="w-4 h-4" />}>Eliminar definitivamente</Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal reset de contraseña */}
+      {resetUser && (
+        <ResetPasswordModal
+          user={resetUser}
+          onClose={() => setResetUser(null)}
+          onDone={() => { setResetUser(null); setInfo('Contraseña restablecida. Compártela con el usuario.'); }}
         />
       )}
 
@@ -378,5 +497,98 @@ function CreateCompanyModal({
         </div>
       </div>
     </div>
+  );
+}
+
+// Editar datos y plan de una empresa (NIT no se edita: es la llave única).
+function EditCompanyModal({
+  company, userLimit, onClose, onSaved,
+}: {
+  company: AdminCompany;
+  userLimit: CompanyUserLimit | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(company.name);
+  const [commercial, setCommercial] = useState(company.commercial_name ?? '');
+  const [city, setCity] = useState(company.city ?? '');
+  const [maxUsers, setMaxUsers] = useState<number>(userLimit?.limit ?? 3);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const save = async () => {
+    if (!name.trim()) { setErr('El nombre es obligatorio.'); return; }
+    setSaving(true); setErr(null);
+    try {
+      await updateCompany(company.id, {
+        name: name.trim(),
+        commercial_name: commercial.trim() || null,
+        city: city.trim() || null,
+        // Si tiene Tareas/Productividad, el tope efectivo lo da max_usuarios_operativos.
+        max_usuarios: maxUsers,
+        max_usuarios_operativos: maxUsers,
+      });
+      onSaved();
+    } catch (e: any) { setErr(e?.message || 'No se pudo guardar.'); } finally { setSaving(false); }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title={`Editar · ${company.name}`} size="md">
+      <div className="p-6 space-y-4">
+        {err && <Alert type="error">{err}</Alert>}
+        <Field label="Nombre / razón social *" required value={name} onChange={(e) => setName(e.target.value)} />
+        <Field label="NIT (no editable)" defaultValue={company.nit} disabled
+          hint="El NIT identifica a la empresa de forma única y no se puede cambiar." />
+        <Field label="Nombre comercial" value={commercial} onChange={(e) => setCommercial(e.target.value)} />
+        <Field label="Ciudad" value={city} onChange={(e) => setCity(e.target.value)} />
+        <Field label="Tope de usuarios (plan)" type="number" value={maxUsers}
+          onChange={(e) => setMaxUsers(Math.max(1, Number(e.target.value)))}
+          hint="Cuántos usuarios con login puede tener la empresa. Base 3; súbelo según el plan (5, 10, 15…) cuando contraten Tareas/Productividad." />
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button onClick={save} loading={saving}>Guardar cambios</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// El superadmin fija una contraseña temporal a un usuario (olvido/bloqueo).
+function ResetPasswordModal({
+  user, onClose, onDone,
+}: {
+  user: AdminCompanyUser;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [password, setPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const save = async () => {
+    if (password.length < 8) { setErr('La contraseña debe tener al menos 8 caracteres.'); return; }
+    setSaving(true); setErr(null);
+    try {
+      await resetUserPassword(user.auth_id, password);
+      onDone();
+    } catch (e: any) { setErr(e?.message || 'No se pudo restablecer la contraseña.'); } finally { setSaving(false); }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title="Restablecer contraseña" size="md">
+      <div className="p-6 space-y-4">
+        {err && <Alert type="error">{err}</Alert>}
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          Nueva contraseña temporal para <strong>{user.name || user.email}</strong>. Compártela de forma segura;
+          el usuario podrá cambiarla luego desde "¿Olvidaste tu contraseña?".
+        </p>
+        <Field label="Nueva contraseña *" required value={password}
+          onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 8 caracteres" />
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button onClick={save} loading={saving} leftIcon={<KeyRound className="w-4 h-4" />}>Restablecer</Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

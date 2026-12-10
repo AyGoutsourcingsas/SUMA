@@ -64,6 +64,22 @@ export const handler: Handler = async (event) => {
     const finalRole = ['admin', 'editor', 'user', 'viewer'].includes(role) ? role : 'editor';
     const displayName = name || email.split('@')[0];
 
+    // 2b) Validar el tope de usuarios por plan (RPC company_can_add_user).
+    //     Base 3; sube si la empresa tiene Tareas/Productividad (migración 026).
+    const limitRes = await fetch(
+      `${BASE}/rest/v1/rpc/company_can_add_user`,
+      { method: 'POST', headers: authHeaders, body: JSON.stringify({ p_company: companyId }) },
+    );
+    if (limitRes.ok) {
+      const lim = await limitRes.json().catch(() => null);
+      if (lim && lim.can_add === false) {
+        return json(409, {
+          error: `La empresa alcanzó su tope de usuarios (${lim.count}/${lim.limit}). ` +
+                 `Sube el plan o el tope de usuarios de la empresa antes de crear más.`,
+        });
+      }
+    }
+
     // 3) Crear el usuario (Auth Admin API). email_confirm=true: queda activo sin correo.
     const createRes = await fetch(`${BASE}/auth/v1/admin/users`, {
       method: 'POST',
