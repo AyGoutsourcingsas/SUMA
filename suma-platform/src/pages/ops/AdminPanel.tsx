@@ -7,10 +7,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Building, Plus, RefreshCw, CheckCircle2, Power, Receipt, Inbox, Users as UsersIcon,
-  Zap, ShieldAlert,
+  Zap, ShieldAlert, UserPlus,
 } from 'lucide-react';
 import {
-  Card, CardHeader, CardBody, Button, Badge, Alert, Spinner, Field, EmptyState,
+  Card, CardHeader, CardBody, Button, Badge, Alert, Spinner, Field, SelectField, Modal, EmptyState,
 } from '@/components/ui';
 import { useIsSuperAdmin } from '@/store/AppStore';
 import { formatCOP } from '@/config/brand';
@@ -19,6 +19,7 @@ import {
   activateAllModules, fetchCompanyOverview,
   type AdminCompany, type AdminCompanyModule, type CompanyOverview,
 } from '@/services/admin';
+import { createCompanyUser } from '@/services/users';
 import type { CompanyModuleStatus } from '@/types/domain';
 
 const STATUS_VARIANT: Record<CompanyModuleStatus, 'green' | 'blue' | 'yellow' | 'gray'> = {
@@ -44,6 +45,11 @@ export default function AdminPanel() {
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ name: '', nit: '', commercial_name: '', city: '' });
   const [creating, setCreating] = useState(false);
+
+  // Crear usuario de la empresa
+  const [showUser, setShowUser] = useState(false);
+  const [userForm, setUserForm] = useState({ email: '', password: '', name: '', role: 'admin' as 'admin' | 'editor' | 'user' | 'viewer' });
+  const [creatingUser, setCreatingUser] = useState(false);
 
   const selected = useMemo(() => companies.find((c) => c.id === selectedId) ?? null, [companies, selectedId]);
 
@@ -117,6 +123,28 @@ export default function AdminPanel() {
     } catch (e: any) { setError(e?.message || 'No se pudieron activar los módulos.'); }
   };
 
+  const doCreateUser = async () => {
+    if (!selectedId) return;
+    if (!userForm.email.trim() || !userForm.password.trim()) { setError('Correo y contraseña son obligatorios.'); return; }
+    if (userForm.password.length < 8) { setError('La contraseña debe tener al menos 8 caracteres.'); return; }
+    setCreatingUser(true); setError(null); setInfo(null);
+    try {
+      await createCompanyUser({
+        email: userForm.email.trim(),
+        password: userForm.password,
+        name: userForm.name.trim() || undefined,
+        companyId: selectedId,
+        role: userForm.role,
+      });
+      setShowUser(false);
+      setUserForm({ email: '', password: '', name: '', role: 'admin' });
+      setInfo('Usuario creado y asociado a la empresa.');
+      await loadCompanyDetail(selectedId);
+    } catch (e: any) {
+      setError(e?.message || 'No se pudo crear el usuario.');
+    } finally { setCreatingUser(false); }
+  };
+
   return (
     <div className="page-container">
       <div className="flex items-center justify-between mb-6">
@@ -163,9 +191,14 @@ export default function AdminPanel() {
           ) : (
             <div className="space-y-6">
               {/* Encabezado empresa */}
-              <div>
-                <h2 className="text-xl font-heading font-bold text-gray-900 dark:text-white">{selected.name}</h2>
-                <p className="text-sm text-gray-500">NIT {selected.nit}{selected.city ? ` · ${selected.city}` : ''}</p>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-heading font-bold text-gray-900 dark:text-white">{selected.name}</h2>
+                  <p className="text-sm text-gray-500">NIT {selected.nit}{selected.city ? ` · ${selected.city}` : ''}</p>
+                </div>
+                <Button size="sm" variant="secondary" onClick={() => setShowUser(true)} leftIcon={<UserPlus className="w-4 h-4" />}>
+                  Crear usuario
+                </Button>
               </div>
 
               {/* Resumen 360 */}
@@ -231,6 +264,30 @@ export default function AdminPanel() {
           onClose={() => setShowCreate(false)} onCreate={doCreate} error={error}
         />
       )}
+
+      {/* Modal crear usuario de la empresa */}
+      <Modal isOpen={showUser} onClose={() => setShowUser(false)} title={`Nuevo usuario · ${selected?.name ?? ''}`} size="md">
+        <div className="p-6 space-y-4">
+          {error && <Alert type="error">{error}</Alert>}
+          <Field label="Correo *" required type="email" value={userForm.email}
+            onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} placeholder="usuario@empresa.com" />
+          <Field label="Nombre" value={userForm.name}
+            onChange={(e) => setUserForm({ ...userForm, name: e.target.value })} placeholder="Nombre del usuario" />
+          <Field label="Contraseña temporal *" required value={userForm.password}
+            onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} placeholder="Mínimo 8 caracteres"
+            hint="El usuario la puede cambiar luego desde '¿Olvidaste tu contraseña?'." />
+          <SelectField label="Rol" value={userForm.role}
+            onChange={(e) => setUserForm({ ...userForm, role: e.target.value as 'admin' | 'editor' | 'user' | 'viewer' })}>
+            <option value="admin">Administrador (configura la empresa)</option>
+            <option value="editor">Editor (ejecuta tareas)</option>
+            <option value="viewer">Consulta (solo lectura)</option>
+          </SelectField>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setShowUser(false)}>Cancelar</Button>
+            <Button onClick={doCreateUser} loading={creatingUser} leftIcon={<UserPlus className="w-4 h-4" />}>Crear usuario</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
