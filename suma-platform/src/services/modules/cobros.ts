@@ -92,3 +92,78 @@ export async function setBillingStatus(id: string, status: BillingStatus): Promi
   const { error } = await supabase.from('billings').update(patch).eq('id', id);
   if (error) throw error;
 }
+
+// ── Suscripciones y autopago (Wompi) ──
+export type SubscriptionStatus = 'activa' | 'en_mora' | 'cancelada' | 'pausada';
+
+export interface Subscription {
+  id: string;
+  company_id: string;
+  cycle: string;
+  status: SubscriptionStatus;
+  pay_from_day: number;
+  pay_to_day: number;
+  autopay_enabled: boolean;
+  autopay_authorized_at: string | null;
+  wompi_payment_source_id: string | null;
+  wompi_card_brand: string | null;
+  wompi_card_last_four: string | null;
+}
+
+/** Suscripción de una empresa (la propia, o cualquiera si superadmin). */
+export async function fetchSubscription(companyId: string): Promise<Subscription | null> {
+  const { data, error } = await supabase
+    .from('subscriptions')
+    .select('*')
+    .eq('company_id', companyId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Subscription) ?? null;
+}
+
+/** Cambia el estado de la suscripción (ej. cancelar) — admin/superadmin. */
+export async function setSubscriptionStatus(companyId: string, status: SubscriptionStatus): Promise<void> {
+  const { error } = await supabase.from('subscriptions').update({ status }).eq('company_id', companyId);
+  if (error) throw error;
+}
+
+/** Activa/desactiva el autopago (sin tocar la tarjeta). */
+export async function setAutopay(companyId: string, enabled: boolean): Promise<void> {
+  const { error } = await supabase.from('subscriptions')
+    .update({ autopay_enabled: enabled, autopay_authorized_at: enabled ? new Date().toISOString() : null })
+    .eq('company_id', companyId);
+  if (error) throw error;
+}
+
+/** Guarda una tarjeta (tokeniza en Wompi) y opcionalmente autoriza autopago. */
+export async function savePaymentMethod(input: {
+  companyId: string; email: string; autopay: boolean;
+  card: { number: string; cvc: string; exp_month: string; exp_year: string; card_holder: string };
+}): Promise<{ brand: string; last_four: string }> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  if (!token) throw new Error('No hay sesión activa.');
+  const res = await fetch('/.netlify/functions/save-payment-method', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(input),
+  });
+  const raw = await res.text(); let data: any = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { /* no JSON */ }
+  if (!res.ok) throw new Error(data?.error || raw || `Error ${res.status}.`);
+  return { brand: data.brand, last_four: data.last_four };
+}
+
+/** Cobra un billing con la tarjeta guardada (admin "Pagar ahora" o superadmin). */
+export async function chargeBilling(billingId: string, email: string): Promise<{ success: boolean; result: string; detail?: string }> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  if (!token) throw new Error('No hay sesión activa.');
+  const res = await fetch('/.netlify/functions/charge-billing', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ billingId, email }),
+  });
+  const raw = await res.text(); let data: any = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { /* no JSON */ }
+  if (!res.ok) throw new Error(data?.error || raw || `Error ${res.status}.`);
+  return data as { success: boolean; result: string; detail?: string };
+}

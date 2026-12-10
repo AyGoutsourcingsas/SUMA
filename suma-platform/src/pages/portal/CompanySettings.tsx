@@ -4,11 +4,13 @@
 import { useState } from 'react';
 import { Building2, Users, Settings2, Save } from 'lucide-react';
 import { Card, CardHeader, CardBody, Field, Button, Badge, Alert } from '@/components/ui';
+import { supabase } from '@/services/supabase';
 import { useAppStore, useIsSuperAdmin, useCanManageCompany } from '@/store/AppStore';
 import { MODULE_STATUS_LABELS, MODULE_STATUS_COLORS } from '@/config/brand';
 import TwoFactorSetup from '@/components/security/TwoFactorSetup';
 import AuditLogPanel from '@/components/security/AuditLogPanel';
 import CopyConfigPanel from '@/components/security/CopyConfigPanel';
+import SubscriptionPanel from './SubscriptionPanel';
 
 export default function CompanySettings() {
   const { state } = useAppStore();
@@ -16,9 +18,24 @@ export default function CompanySettings() {
   const isSuperAdmin = useIsSuperAdmin();
   const canManageCompany = useCanManageCompany();
   const [saved, setSaved] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    name: company?.name ?? '',
+    commercial_name: company?.commercial_name ?? '',
+    city: company?.city ?? '',
+  });
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveErr(null);
+    if (!company?.id) { setSaveErr('No hay empresa activa.'); return; }
+    // Update directo: la RLS (companies_update) permite al admin de su empresa.
+    const { error } = await supabase.from('companies').update({
+      name: form.name.trim() || company.name,
+      commercial_name: form.commercial_name.trim() || null,
+      city: form.city.trim() || null,
+    }).eq('id', company.id);
+    if (error) { setSaveErr(error.message); return; }
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   };
@@ -28,6 +45,7 @@ export default function CompanySettings() {
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Configuración</h1>
 
       {saved && <Alert type="success" className="mb-6">Cambios guardados correctamente.</Alert>}
+      {saveErr && <Alert type="error" className="mb-6">{saveErr}</Alert>}
 
       {/* Empresa */}
       <Card className="mb-6">
@@ -39,18 +57,27 @@ export default function CompanySettings() {
         </CardHeader>
         <CardBody>
           <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Field label="Razón social" defaultValue={company?.name ?? ''} />
-            <Field label="Nombre comercial" defaultValue={company?.commercial_name ?? ''} />
-            <Field label="NIT" defaultValue={company?.nit ?? ''} disabled />
-            <Field label="Ciudad" defaultValue={company?.city ?? ''} />
-            <div className="md:col-span-2 flex justify-end">
-              <Button type="submit" leftIcon={<Save className="w-4 h-4" />}>
-                Guardar cambios
-              </Button>
-            </div>
+            <Field label="Razón social" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} disabled={!canManageCompany} />
+            <Field label="Nombre comercial" value={form.commercial_name} onChange={(e) => setForm({ ...form, commercial_name: e.target.value })} disabled={!canManageCompany} />
+            <Field label="NIT" defaultValue={company?.nit ?? ''} disabled hint="El NIT identifica a la empresa y no se edita." />
+            <Field label="Ciudad" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} disabled={!canManageCompany} />
+            {canManageCompany && (
+              <div className="md:col-span-2 flex justify-end">
+                <Button type="submit" leftIcon={<Save className="w-4 h-4" />}>
+                  Guardar cambios
+                </Button>
+              </div>
+            )}
           </form>
         </CardBody>
       </Card>
+
+      {/* Suscripción y pago (admin de la empresa) */}
+      {canManageCompany && company?.id && (
+        <div className="mb-6">
+          <SubscriptionPanel companyId={company.id} email={user?.email ?? ''} isSuperadmin={isSuperAdmin} />
+        </div>
+      )}
 
       {/* Usuario actual */}
       <Card className="mb-6">

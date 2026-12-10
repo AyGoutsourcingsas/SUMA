@@ -15,6 +15,19 @@
   node_bundler = "esbuild"
 
 # ============================================================
+# Cron de cobros (Netlify Scheduled Functions) — DESACTIVADO por ahora.
+# Actívalo cuando tengas Wompi en producción y Resend conectado:
+#   1. Descomenta los dos bloques de abajo.
+#   2. Define en Netlify las variables: WOMPI_PUBLIC_KEY, WOMPI_PRIVATE_KEY,
+#      WOMPI_EVENTS_SECRET, RESEND_API_KEY, (opcional) CRON_SECRET.
+# Horarios en UTC. Colombia es UTC-5, así que 13:00 UTC = 8:00 a.m. CO.
+# ============================================================
+# [functions."run-autopay"]
+#   schedule = "0 13 * * *"        # autopago diario 8:00 a.m. CO
+# [functions."send-billing-reminders"]
+#   schedule = "0 14 * * *"        # recordatorios diarios 9:00 a.m. CO
+
+# ============================================================
 # Cabeceras de seguridad (defensa en profundidad)
 # Se aplican a todas las rutas servidas por Netlify.
 # Nota: la CSP permite Supabase (API/Storage/Realtime), Google Fonts y
