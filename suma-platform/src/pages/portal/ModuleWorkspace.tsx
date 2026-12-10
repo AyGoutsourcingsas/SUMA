@@ -12,6 +12,7 @@ import CostosModule from './modules/CostosModule';
 import InventariosModule from './modules/InventariosModule';
 import VentasModule from './modules/VentasModule';
 import CostosInventarioWorkspace from './modules/CostosInventarioWorkspace';
+import CobrosModule from './modules/CobrosModule';
 
 // Módulos stub (placeholder)
 function StubModule({ name }: { name: string }) {
@@ -75,7 +76,7 @@ export default function ModuleWorkspace() {
     case 'nomina':
       return <StubModule name="Nómina" />;
     case 'cobros':
-      return <StubModule name="Cobros" />;
+      return <CobrosModule />;
     default:
       return <ModuleNotFound />;
   }
