@@ -8,36 +8,37 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Color de marca SUMA (acento principal). Índigo moderno y sobrio.
+        // Color de marca SUMA. Azul corporativo sobrio (menos saturado que el
+        // índigo anterior): profesional y serio, no "chillón".
         suma: {
-          50:  '#f0f4ff',
-          100: '#e0e9ff',
-          200: '#c7d7fe',
-          300: '#a5bbfc',
-          400: '#8196f8',
-          500: '#6272f1',
-          600: '#4f56e5',
-          700: '#4044ca',
-          800: '#3538a3',
-          900: '#303481',
-          950: '#1e1f4b',
+          50:  '#eef4fb',
+          100: '#d8e6f5',
+          200: '#b6cfeb',
+          300: '#86afdb',
+          400: '#5287c6',
+          500: '#2f68ac',
+          600: '#255391',   // acento principal
+          700: '#204376',
+          800: '#1e3a63',
+          900: '#1d3253',
+          950: '#132037',
         },
-        // Acentos de apoyo (chips de estado, gráficos) — estilo minimalista pro.
-        accent2: '#a259ff',   // púrpura
-        accent3: '#00c9a7',   // verde menta
-        // Superficies: neutros fríos para un look limpio en claro y oscuro.
+        // Acentos de apoyo (chips de estado, gráficos).
+        accent2: '#7c8aa5',   // slate
+        accent3: '#0e9f8f',   // teal sobrio
+        // Superficies: slate frío, no negro puro (más profesional en oscuro).
         ink: {
-          DEFAULT: '#0a0c10',  // fondo oscuro profundo
-          800: '#111318',      // superficie oscura
-          700: '#181c24',      // superficie oscura 2
-          border: '#232733',   // borde oscuro
+          DEFAULT: '#0f141b',  // fondo oscuro
+          800: '#161c24',      // superficie oscura
+          700: '#1e2630',      // superficie oscura 2
+          border: '#2a3340',   // borde oscuro
         },
       },
       fontFamily: {
-        // Cuerpo: DM Sans (legible, profesional). Inter de respaldo.
-        sans: ['"DM Sans"', 'Inter', 'system-ui', 'sans-serif'],
-        // Títulos: Syne (carácter, moderno).
-        heading: ['Syne', '"DM Sans"', 'system-ui', 'sans-serif'],
+        // Cuerpo: Inter (legible, profesional, neutro).
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        // Títulos: Plus Jakarta Sans (moderna, sobria; no se ve "estirada").
+        heading: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
       },
       borderRadius: {
         xl: '0.875rem',   // 14px — tarjetas

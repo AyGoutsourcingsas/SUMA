@@ -1,6 +1,6 @@
 /* ============================================================
-   SUMA Platform — Estilos globales (rediseño minimalista pro)
-   Tipografía: Syne (títulos) + DM Sans (cuerpo). Claro y oscuro.
+   SUMA Platform — Estilos globales (rediseño profesional minimalista)
+   Tipografía: Plus Jakarta Sans (títulos) + Inter (cuerpo). Claro y oscuro.
    ============================================================ */
 @tailwind base;
 @tailwind components;
@@ -8,7 +8,7 @@
 
 @layer base {
   html {
-    font-family: 'DM Sans', Inter, system-ui, sans-serif;
+    font-family: Inter, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -16,13 +16,15 @@
 
   body {
     @apply bg-gray-50 dark:bg-ink text-gray-900 dark:text-gray-100;
-    letter-spacing: -0.005em;
+    letter-spacing: -0.006em;
   }
 
-  /* Títulos con la fuente de carácter (Syne) y tracking ajustado. */
+  /* Títulos con Plus Jakarta Sans. Tracking ligeramente negativo (no
+     "estirado"): se ve compacto y profesional, no expandido. */
   h1, h2, h3, h4, h5 {
-    font-family: Syne, 'DM Sans', system-ui, sans-serif;
-    letter-spacing: -0.02em;
+    font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+    letter-spacing: -0.018em;
+    font-weight: 700;
   }
 
   /* Scrollbar fino y discreto. */
@@ -82,8 +84,8 @@
     @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8;
   }
 
-  /* Hero: degradado sobrio del color de marca. */
+  /* Hero: degradado sobrio y profesional (azul corporativo, poco saturado). */
   .hero-gradient {
-    background: linear-gradient(135deg, #3538a3 0%, #4f56e5 45%, #6272f1 100%);
+    background: linear-gradient(135deg, #1e3a63 0%, #204376 50%, #255391 100%);
   }
 }
