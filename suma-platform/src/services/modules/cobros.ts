@@ -149,7 +149,7 @@ export async function savePaymentMethod(input: {
   const { data: { session } } = await supabase.auth.getSession();
   const token = session?.access_token;
   if (!token) throw new Error('No hay sesión activa.');
-  const res = await fetch('/.netlify/functions/save-payment-method', {
+  const res = await fetch('/api/save-payment-method', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(input),
   });
@@ -164,7 +164,7 @@ export async function chargeBilling(billingId: string, email: string): Promise<{
   const { data: { session } } = await supabase.auth.getSession();
   const token = session?.access_token;
   if (!token) throw new Error('No hay sesión activa.');
-  const res = await fetch('/.netlify/functions/charge-billing', {
+  const res = await fetch('/api/charge-billing', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ billingId, email }),
   });

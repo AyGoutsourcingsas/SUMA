@@ -25,7 +25,7 @@ export interface SendUpdateAlertOptions {
  */
 export async function sendEmail(options: SendEmailOptions): Promise<{ success: boolean; id?: string }> {
   try {
-    const res = await fetch('/.netlify/functions/send-email', {
+    const res = await fetch('/api/send-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(options),

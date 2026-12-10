@@ -43,7 +43,7 @@ export default function Checkout() {
     setLoading(true);
     try {
       // Crear la solicitud en el backend
-      const res = await fetch('/.netlify/functions/create-application', {
+      const res = await fetch('/api/create-application', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

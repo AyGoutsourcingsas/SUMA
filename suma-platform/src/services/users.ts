@@ -1,6 +1,6 @@
 // ============================================================
 // SUMA Platform — Crear usuarios de empresas (vía función serverless)
-// Llama a /.netlify/functions/create-user, que usa la service_role en
+// Llama a /api/create-user, que usa la service_role en
 // el servidor (nunca en el navegador) y valida que seas superadmin.
 // ============================================================
 import { supabase } from './supabase';
@@ -19,7 +19,7 @@ export async function createCompanyUser(input: NewUserInput): Promise<void> {
   const token = session?.access_token;
   if (!token) throw new Error('No hay sesión activa.');
 
-  const res = await fetch('/.netlify/functions/create-user', {
+  const res = await fetch('/api/create-user', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -56,7 +56,7 @@ export async function resetUserPassword(authId: string, password: string): Promi
   const token = session?.access_token;
   if (!token) throw new Error('No hay sesión activa.');
 
-  const res = await fetch('/.netlify/functions/reset-user-password', {
+  const res = await fetch('/api/reset-user-password', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ authId, password }),
