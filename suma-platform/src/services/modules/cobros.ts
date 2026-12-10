@@ -45,6 +45,12 @@ export interface Billing {
   created_at: string;
   company_name?: string;
   billing_items?: BillingItem[];
+  // Campos de ciclo (migración 030): fechas de corte y ventana de pago.
+  period_start?: string | null;
+  period_end?: string | null;
+  cutoff_date?: string | null;
+  pay_from?: string | null;
+  pay_to?: string | null;
 }
 
 // ── Precios por módulo ──
