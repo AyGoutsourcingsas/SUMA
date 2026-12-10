@@ -11,7 +11,7 @@ import {
 import {
   Button, Card, Field, SelectField, Modal, Badge, EmptyState, Alert, StatCard, Spinner,
 } from '@/components/ui';
-import { useAppStore, useCanEdit, useIsSuperAdmin } from '@/store/AppStore';
+import { useCanEdit, useIsSuperAdmin, useActiveCompanyId } from '@/store/AppStore';
 import { formatCOP, formatPercent } from '@/config/brand';
 import {
   fetchRecipesForSale, fetchSales, createSale, voidSale,
@@ -22,10 +22,13 @@ import { fetchLocations, type Location } from '@/services/modules/inventario';
 const CHANNELS = ['PÁGINA SAAS B2B', 'WHATSAPP', 'FERIAS', 'MERCADO LIBRE', 'INSTAGRAM', 'TIENDA FÍSICA', 'OTRO'];
 
 export default function VentasModule() {
-  const { state } = useAppStore();
   const canEdit = useCanEdit();
   const isSuperAdmin = useIsSuperAdmin();
-  const companyId = state.company?.id ?? '';
+  // useActiveCompanyId cae a localStorage si state.company aún no cargó
+  // (el superadmin elige empresa en el CompanySwitcher). Antes se usaba
+  // state.company?.id directo, que llegaba como '' y Postgres rechazaba el
+  // insert con "invalid input syntax for type uuid".
+  const companyId = useActiveCompanyId();
 
   const [sales, setSales] = useState<SaleRecord[]>([]);
   const [recipes, setRecipes] = useState<RecipeForSale[]>([]);
@@ -215,6 +218,7 @@ function SaleForm({ companyId, recipes, locations, onClose, onSaved }: {
   const margen = ingreso > 0 ? ganancia / ingreso : 0;
 
   const save = async () => {
+    if (!companyId) { setErr('No hay una empresa activa. Elige una empresa arriba antes de registrar la venta.'); return; }
     if (!productName.trim()) { setErr('Selecciona o escribe un producto.'); return; }
     if (price <= 0 || qty <= 0) { setErr('Cantidad y precio deben ser mayores a 0.'); return; }
     setSaving(true); setErr(null);
