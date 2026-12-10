@@ -27,6 +27,22 @@ export async function createCompanyUser(input: NewUserInput): Promise<void> {
     },
     body: JSON.stringify(input),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error || 'No se pudo crear el usuario.');
+
+  // Leer la respuesta como texto primero, para mostrar el detalle real
+  // aunque no sea JSON (ej. 404 = función no desplegada).
+  const raw = await res.text();
+  let data: any = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { /* no es JSON */ }
+
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new Error('La función create-user no está desplegada. Haz "Clear cache and deploy" en Netlify.');
+    }
+    const detail = data?.error
+      || (data?.tiene_service_key === false ? 'Falta SUPABASE_SERVICE_ROLE_KEY en Netlify (o no se redesplegó).' : '')
+      || (data?.tiene_url === false ? 'Falta VITE_SUPABASE_URL en Netlify.' : '')
+      || raw
+      || `Error ${res.status}.`;
+    throw new Error(detail);
+  }
 }
