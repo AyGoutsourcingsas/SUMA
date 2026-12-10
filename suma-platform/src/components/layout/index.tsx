@@ -174,32 +174,44 @@ export function PublicLayout() {
 // Portal Layout (autenticado)
 // ─────────────────────────────────────────
 import {
-  LayoutDashboard, Users, CheckSquare,
-  Package, Calculator, TrendingUp, Settings,
-  LogOut, Bell, Building2,
+  LayoutDashboard, Users, CheckSquare, ListChecks, Wallet,
+  Calculator, TrendingUp, Settings, ShieldCheck, Building,
+  LogOut, Bell, Building2, CreditCard,
 } from 'lucide-react';
-import { useAppStore as _useAppStore, useIsSuperAdmin, useRoleLabel } from '@/store/AppStore';
+import { useAppStore as _useAppStore, useIsSuperAdmin, useCanManageCompany, useRoleLabel } from '@/store/AppStore';
 import { signOut, listCompanies } from '@/services/auth';
 import { useNavigate } from 'react-router-dom';
-import { MODULES_CONFIG } from '@/config/brand';
-import type { ModuleId, Company } from '@/types/domain';
+import type { Company } from '@/types/domain';
 
-const MODULE_ICONS: Record<ModuleId, React.ReactNode> = {
-  rrhh: <Users className="w-5 h-5" />,
-  productividad: <CheckSquare className="w-5 h-5" />,
-  contabilidad: <Building2 className="w-5 h-5" />,
-  inventarios: <Package className="w-5 h-5" />,
-  costos: <Calculator className="w-5 h-5" />,
-  ventas: <TrendingUp className="w-5 h-5" />,
-};
+// ── Definición de la navegación del portal ──────────────────
+// Los "módulos" se muestran según contratación (o todos, si es superadmin).
+// Las "herramientas" (seguridad, empresas/usuarios) dependen del rol.
+interface NavModule {
+  key: string;          // id de módulo (para gating por contratación)
+  href: string;
+  label: string;
+  icon: React.ReactNode;
+}
 
-const MODULE_NAMES: Record<ModuleId, string> = {
-  rrhh: 'RRHH',
-  productividad: 'Productividad',
-  contabilidad: 'Contabilidad',
-  inventarios: 'Inventarios',
-  costos: 'Costos',
-  ventas: 'Ventas',
+// Módulos operativos de SUMA (orden pedido por el usuario).
+const PORTAL_MODULES: NavModule[] = [
+  { key: 'tareas',            href: '/portal/modulos/tareas',             label: 'Tareas',              icon: <ListChecks className="w-5 h-5" /> },
+  { key: 'productividad',     href: '/portal/modulos/productividad',      label: 'Productividad',       icon: <CheckSquare className="w-5 h-5" /> },
+  { key: 'nomina',            href: '/portal/modulos/nomina',             label: 'Nómina',              icon: <Wallet className="w-5 h-5" /> },
+  { key: 'rrhh',              href: '/portal/modulos/rrhh',               label: 'RRHH',                icon: <Users className="w-5 h-5" /> },
+  { key: 'costos-inventario', href: '/portal/modulos/costos-inventario',  label: 'Costos e Inventario', icon: <Calculator className="w-5 h-5" /> },
+  { key: 'ventas',            href: '/portal/modulos/ventas',             label: 'Ventas',              icon: <TrendingUp className="w-5 h-5" /> },
+];
+
+// Qué módulos contratados "encienden" cada entrada del menú.
+// (costos-inventario se enciende si tiene costos O inventarios)
+const MODULE_GATE: Record<string, string[]> = {
+  tareas: ['tareas', 'productividad'],
+  productividad: ['productividad'],
+  nomina: ['nomina', 'rrhh'],
+  rrhh: ['rrhh'],
+  'costos-inventario': ['costos', 'inventarios'],
+  ventas: ['ventas'],
 };
 
 export function PortalLayout() {
@@ -207,16 +219,20 @@ export function PortalLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const isSuperAdmin = useIsSuperAdmin();
+  const canManageCompany = useCanManageCompany();
   const roleLabel = useRoleLabel();
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
-  // Superadmin: ve TODOS los módulos (revisión/QA), sin importar contratación.
-  // Resto: solo módulos activos o en prueba de su empresa.
-  const navModules: { module_id: ModuleId; name: string }[] = isSuperAdmin
-    ? MODULES_CONFIG.map((mc) => ({ module_id: mc.id, name: mc.name }))
-    : state.modules
-        .filter((m) => m.status === 'activo' || m.status === 'en_prueba')
-        .map((m) => ({ module_id: m.module_id as ModuleId, name: m.name }));
+  // Módulos contratados activos (o en prueba) de la empresa.
+  const activeKeys = new Set(
+    state.modules.filter((m) => m.status === 'activo' || m.status === 'en_prueba').map((m) => m.module_id),
+  );
+
+  // Superadmin: ve TODOS los módulos (revisión/QA). Resto: solo los que
+  // enciende algún módulo contratado (según MODULE_GATE).
+  const navModules = isSuperAdmin
+    ? PORTAL_MODULES
+    : PORTAL_MODULES.filter((m) => (MODULE_GATE[m.key] ?? [m.key]).some((k) => activeKeys.has(k)));
 
   const handleSignOut = async () => {
     await signOut();
@@ -255,28 +271,55 @@ export function PortalLayout() {
             active={location.pathname === '/portal'}
           />
 
+          {/* ── Módulos operativos ── */}
           {navModules.length > 0 && (
             <>
               {sidebarOpen && (
-                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 pt-4 pb-1">
+                <p className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider px-3 pt-5 pb-1">
                   {isSuperAdmin ? 'Módulos · Revisión SUMA' : 'Módulos'}
                 </p>
               )}
               {navModules.map((mod) => (
                 <NavItem
-                  key={mod.module_id}
-                  href={`/portal/modulos/${mod.module_id}`}
-                  icon={MODULE_ICONS[mod.module_id as ModuleId]}
-                  label={MODULE_NAMES[mod.module_id as ModuleId] ?? mod.name}
+                  key={mod.key}
+                  href={mod.href}
+                  icon={mod.icon}
+                  label={mod.label}
                   collapsed={!sidebarOpen}
-                  active={location.pathname.startsWith(`/portal/modulos/${mod.module_id}`)}
+                  active={location.pathname.startsWith(mod.href)}
                 />
               ))}
             </>
           )}
 
+          {/* ── Administración (superadmin) ── */}
+          {isSuperAdmin && (
+            <>
+              {sidebarOpen && (
+                <p className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider px-3 pt-5 pb-1">
+                  Administración
+                </p>
+              )}
+              <NavItem
+                href="/ops"
+                icon={<Building className="w-5 h-5" />}
+                label="Empresas y usuarios"
+                collapsed={!sidebarOpen}
+                active={location.pathname.startsWith('/ops')}
+              />
+              <NavItem
+                href="/portal/modulos/cobros"
+                icon={<CreditCard className="w-5 h-5" />}
+                label="Cobros"
+                collapsed={!sidebarOpen}
+                active={location.pathname.startsWith('/portal/modulos/cobros')}
+              />
+            </>
+          )}
+
+          {/* ── Empresa / cuenta ── */}
           {sidebarOpen && (
-            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 pt-4 pb-1">
+            <p className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider px-3 pt-5 pb-1">
               Empresa
             </p>
           )}
@@ -287,6 +330,15 @@ export function PortalLayout() {
             collapsed={!sidebarOpen}
             active={location.pathname === '/portal/configuracion'}
           />
+          {canManageCompany && (
+            <NavItem
+              href="/portal/seguridad"
+              icon={<ShieldCheck className="w-5 h-5" />}
+              label="Seguridad"
+              collapsed={!sidebarOpen}
+              active={location.pathname === '/portal/seguridad'}
+            />
+          )}
         </nav>
 
         {/* Footer sidebar */}

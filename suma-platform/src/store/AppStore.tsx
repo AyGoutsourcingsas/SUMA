@@ -146,8 +146,13 @@ export function useHasModule(moduleId: string) {
   const { state } = useAppStore();
   const role = state.user?.role;
   if (role === 'super_admin' || role === 'superadmin') return true;
+  // 'costos-inventario' es la unión visual: se habilita con costos O inventarios.
+  const gate: Record<string, string[]> = {
+    'costos-inventario': ['costos', 'inventarios'],
+  };
+  const keys = gate[moduleId] ?? [moduleId];
   return state.modules.some(
-    (m) => m.module_id === moduleId && (m.status === 'activo' || m.status === 'en_prueba')
+    (m) => keys.includes(m.module_id) && (m.status === 'activo' || m.status === 'en_prueba')
   );
 }
 
