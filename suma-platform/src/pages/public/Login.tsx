@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { Button, Field, Alert, Logo } from '@/components/ui';
-import { signIn } from '@/services/auth';
+import { signIn, resetPassword } from '@/services/auth';
 import { getCurrentUser, getCurrentCompany, getCompanyModules } from '@/services/auth';
 import { getAssuranceStatus } from '@/services/mfa';
 import { useAppStore } from '@/store/AppStore';
@@ -16,8 +16,29 @@ export default function Login() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [resetSent, setResetSent] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const { dispatch } = useAppStore();
   const navigate = useNavigate();
+
+  // Recuperar contraseña: envía el correo de restablecimiento vía Supabase Auth.
+  const handleForgotPassword = async () => {
+    setError('');
+    if (!email.trim()) {
+      setError('Escribe tu correo arriba y vuelve a pulsar "¿Olvidaste tu contraseña?".');
+      return;
+    }
+    setResetting(true);
+    try {
+      await resetPassword(email.trim());
+      setResetSent(true);
+    } catch {
+      // Por seguridad no revelamos si el correo existe; mostramos éxito igual.
+      setResetSent(true);
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,6 +116,12 @@ export default function Login() {
           </p>
 
           {error && <Alert type="error" className="mb-4">{error}</Alert>}
+          {resetSent && (
+            <Alert type="success" className="mb-4">
+              Si <strong>{email}</strong> está registrado, te enviamos un correo con el enlace para
+              restablecer tu contraseña. Revisa tu bandeja (y spam).
+            </Alert>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <Field
@@ -132,8 +159,13 @@ export default function Login() {
             </div>
 
             <div className="flex justify-end">
-              <button type="button" className="text-sm text-suma-600 hover:underline">
-                ¿Olvidaste tu contraseña?
+              <button
+                type="button"
+                onClick={handleForgotPassword}
+                disabled={resetting}
+                className="text-sm text-suma-600 hover:underline disabled:opacity-50"
+              >
+                {resetting ? 'Enviando…' : '¿Olvidaste tu contraseña?'}
               </button>
             </div>
 
