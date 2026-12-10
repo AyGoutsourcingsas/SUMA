@@ -16,18 +16,18 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const buttonVariants = {
-  primary: 'bg-suma-600 hover:bg-suma-700 text-white shadow-sm',
-  secondary: 'bg-gray-100 hover:bg-gray-200 text-gray-800 dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-gray-100',
-  ghost: 'hover:bg-gray-100 text-gray-700 dark:hover:bg-gray-800 dark:text-gray-300',
-  danger: 'bg-red-600 hover:bg-red-700 text-white shadow-sm',
-  outline: 'border border-suma-600 text-suma-600 hover:bg-suma-50 dark:hover:bg-suma-950',
+  primary: 'bg-suma-600 hover:bg-suma-700 active:bg-suma-800 text-white shadow-card',
+  secondary: 'bg-gray-100 hover:bg-gray-200 text-gray-800 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-100',
+  ghost: 'hover:bg-gray-100 text-gray-600 dark:text-gray-300 dark:hover:bg-white/5',
+  danger: 'bg-red-600 hover:bg-red-700 text-white shadow-card',
+  outline: 'border border-gray-300 dark:border-ink-border text-gray-700 dark:text-gray-200 hover:border-suma-500 hover:text-suma-600 dark:hover:text-suma-300',
 };
 
 const buttonSizes = {
-  xs: 'px-2.5 py-1 text-xs rounded',
-  sm: 'px-3 py-1.5 text-sm rounded-md',
+  xs: 'px-2.5 py-1 text-xs rounded-lg',
+  sm: 'px-3.5 py-1.5 text-sm rounded-lg',
   md: 'px-4 py-2 text-sm rounded-lg',
-  lg: 'px-6 py-2.5 text-base rounded-lg',
+  lg: 'px-6 py-2.5 text-[15px] rounded-xl',
 };
 
 export function Button({
@@ -45,7 +45,7 @@ export function Button({
     <button
       {...props}
       disabled={disabled ?? loading}
-      className={`inline-flex items-center justify-center gap-2 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-suma-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${buttonVariants[variant]} ${buttonSizes[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed ${buttonVariants[variant]} ${buttonSizes[size]} ${className}`}
     >
       {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : leftIcon}
       {children}
@@ -68,7 +68,7 @@ export function Card({ children, className = '', onClick, hover = false }: CardP
   return (
     <div
       onClick={onClick}
-      className={`bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm ${hover ? 'cursor-pointer hover:border-suma-400 hover:shadow-md transition-all' : ''} ${className}`}
+      className={`bg-white dark:bg-ink-800 rounded-xl border border-gray-200 dark:border-ink-border shadow-card ${hover ? 'cursor-pointer hover:border-suma-400 dark:hover:border-suma-700 hover:shadow-card-hover transition-all duration-150' : ''} ${className}`}
     >
       {children}
     </div>
@@ -77,7 +77,7 @@ export function Card({ children, className = '', onClick, hover = false }: CardP
 
 export function CardHeader({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={`px-6 py-4 border-b border-gray-100 dark:border-gray-700 ${className}`}>
+    <div className={`px-6 py-4 border-b border-gray-100 dark:border-ink-border ${className}`}>
       {children}
     </div>
   );
@@ -89,7 +89,7 @@ export function CardBody({ children, className = '' }: { children: React.ReactNo
 
 export function CardFooter({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={`px-6 py-4 border-t border-gray-100 dark:border-gray-700 ${className}`}>
+    <div className={`px-6 py-4 border-t border-gray-100 dark:border-ink-border ${className}`}>
       {children}
     </div>
   );
@@ -144,11 +144,11 @@ export function Modal({ isOpen, onClose, title, children, size = 'md' }: ModalPr
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative w-full ${modalSizes[size]} bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-h-[90vh] flex flex-col`}>
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className={`relative w-full ${modalSizes[size]} bg-white dark:bg-ink-800 border border-gray-200 dark:border-ink-border rounded-2xl shadow-pop max-h-[90vh] flex flex-col`}>
         {title && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
+          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-ink-border">
+            <h2 className="text-lg font-heading font-bold text-gray-900 dark:text-white">{title}</h2>
             <button
               onClick={onClose}
               className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
@@ -181,10 +181,10 @@ export function Field({ label, error, hint, className = '', ...props }: FieldPro
       </label>
       <input
         {...props}
-        className={`w-full px-3 py-2 rounded-lg border text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-suma-500 transition-colors ${
+        className={`w-full px-3.5 py-2 rounded-lg border text-sm bg-white dark:bg-ink-700 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:border-suma-500 focus:ring-1 focus:ring-suma-500 transition-colors ${
           error
             ? 'border-red-400 dark:border-red-500'
-            : 'border-gray-300 dark:border-gray-600'
+            : 'border-gray-300 dark:border-ink-border'
         } disabled:opacity-50 disabled:cursor-not-allowed`}
       />
       {error && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>}
@@ -213,8 +213,8 @@ export function SelectField({
       </label>
       <select
         {...props}
-        className={`w-full px-3 py-2 rounded-lg border text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-suma-500 transition-colors ${
-          error ? 'border-red-400' : 'border-gray-300 dark:border-gray-600'
+        className={`w-full px-3.5 py-2 rounded-lg border text-sm bg-white dark:bg-ink-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-suma-500 focus:ring-1 focus:ring-suma-500 transition-colors ${
+          error ? 'border-red-400' : 'border-gray-300 dark:border-ink-border'
         } disabled:opacity-50`}
       >
         {children}
@@ -315,13 +315,13 @@ export function StatCard({
     purple: 'bg-purple-50 text-purple-600 dark:bg-purple-900/20 dark:text-purple-400',
   };
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-sm">
+    <div className="bg-white dark:bg-ink-800 rounded-xl border border-gray-200 dark:border-ink-border p-5 shadow-card">
       <div className="flex items-start justify-between">
         <div className={`p-2.5 rounded-lg ${colorMap[color] ?? colorMap.blue}`}>{icon}</div>
       </div>
       <div className="mt-3">
-        <p className="text-2xl font-bold text-gray-900 dark:text-white">{value}</p>
-        <p className="text-sm font-medium text-gray-600 dark:text-gray-400 mt-0.5">{title}</p>
+        <p className="text-2xl font-heading font-extrabold text-gray-900 dark:text-white tracking-tight">{value}</p>
+        <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mt-0.5">{title}</p>
         {subtitle && <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{subtitle}</p>}
       </div>
     </div>
