@@ -16,8 +16,9 @@ import { fetchEmployees, type Employee } from '@/services/modules/rrhh';
 import {
   punch, fetchTimeEntries, computeWorkedHours,
   fetchIncapacities, createIncapacity, setIncapacityStatus,
+  fetchNovedadParams, calendarDays, businessDays, addDays, uploadNovedadFile, signedNovedadUrl,
   fetchPayrollParams, savePayrollParams, runPayroll, fetchPayrollRuns, fetchPayslips, markPayslipSent,
-  type TimeEntry, type TimeEvent, type Incapacity, type PayrollParams, type PayrollRun, type Payslip,
+  type TimeEntry, type TimeEvent, type Incapacity, type NovedadParam, type PayrollParams, type PayrollRun, type Payslip,
 } from '@/services/modules/nomina';
 import { sendEmail } from '@/services/email';
 
@@ -60,7 +61,7 @@ export default function NominaModule() {
       {info && <Alert type="success" className="mb-4">{info}</Alert>}
 
       <div className="inline-flex p-1 rounded-xl bg-gray-100 dark:bg-ink-700 gap-1 mb-6">
-        {([['productividad', 'Productividad'], ['incapacidades', 'Incapacidades'], ['nomina', 'Nómina']] as [Tab, string][]).map(([k, label]) => (
+        {([['productividad', 'Productividad'], ['incapacidades', 'Novedades'], ['nomina', 'Nómina']] as [Tab, string][]).map(([k, label]) => (
           <button key={k} onClick={() => setTab(k)}
             className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
               tab === k ? 'bg-white dark:bg-ink-800 text-suma-700 dark:text-suma-300 shadow-card' : 'text-gray-500 dark:text-gray-400'
@@ -144,50 +145,111 @@ function ProductividadTab({ companyId, employees, canEdit }: { companyId: string
   );
 }
 
-// ─────────────────────────────────────────── Incapacidades
+// ─────────────────────────────────────────── Novedades
 function IncapacidadesTab({ companyId, employees, isAdmin, onChange, setError }: {
   companyId: string; employees: Employee[]; isAdmin: boolean; onChange: () => void; setError: (s: string | null) => void;
 }) {
   const [items, setItems] = useState<Incapacity[]>([]);
+  const [types, setTypes] = useState<NovedadParam[]>([]);
   const [loading, setLoading] = useState(true);
   const [show, setShow] = useState(false);
-  const [form, setForm] = useState({ employee_id: '', kind: 'enfermedad_general', date_from: '', date_to: '', note: '' });
   const [saving, setSaving] = useState(false);
 
-  const load = async () => { setLoading(true); try { setItems(await fetchIncapacities()); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
+  // Formulario
+  const [empId, setEmpId] = useState('');
+  const [kind, setKind] = useState('enfermedad_general');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [note, setNote] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+
+  const selectedType = useMemo(() => types.find((t) => t.kind === kind), [types, kind]);
+  const basis: 'calendario' | 'habiles' = (selectedType?.day_basis as any) ?? 'calendario';
+  const computedDays = useMemo(() => {
+    if (!from || !to) return 0;
+    return basis === 'habiles' ? businessDays(from, to) : calendarDays(from, to);
+  }, [from, to, basis]);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [its, tps] = await Promise.all([
+        fetchIncapacities(),
+        companyId ? fetchNovedadParams(companyId, YEAR) : Promise.resolve([]),
+      ]);
+      setItems(its); setTypes(tps);
+      if (tps.length && !tps.some((t) => t.kind === kind)) setKind(tps[0].kind);
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
+
+  // Al elegir tipo con días legales por defecto y una fecha de inicio,
+  // sugerir la fecha fin automáticamente (ej. paternidad 14 días).
+  const onPickKind = (k: string) => {
+    setKind(k);
+    const t = types.find((x) => x.kind === k);
+    if (t?.default_days && from) setTo(addDays(from, t.default_days, (t.day_basis as any) ?? 'calendario'));
+  };
+  const onPickFrom = (d: string) => {
+    setFrom(d);
+    if (selectedType?.default_days && d) setTo(addDays(d, selectedType.default_days, basis));
+  };
+
+  const reset = () => { setEmpId(''); setKind(types[0]?.kind ?? 'enfermedad_general'); setFrom(''); setTo(''); setNote(''); setFile(null); };
 
   const save = async () => {
-    if (!form.employee_id || !form.date_from || !form.date_to) { setError('Empleado y fechas son obligatorios.'); return; }
+    if (!empId || !from || !to) { setError('Empleado y fechas son obligatorios.'); return; }
+    if (selectedType?.requires_file && !file) { setError('Esta novedad requiere adjuntar el soporte (PDF o imagen).'); return; }
     setSaving(true); setError(null);
-    try { await createIncapacity(companyId, form); setShow(false); setForm({ employee_id: '', kind: 'enfermedad_general', date_from: '', date_to: '', note: '' }); await load(); onChange(); }
-    catch (e: any) { setError(e?.message); } finally { setSaving(false); }
+    try {
+      let fileUrl: string | null = null;
+      if (file) fileUrl = await uploadNovedadFile(companyId, file);
+      await createIncapacity(companyId, {
+        employee_id: empId, kind, date_from: from, date_to: to,
+        note: note || null, file_url: fileUrl, day_basis: basis,
+      });
+      setShow(false); reset(); await load(); onChange();
+    } catch (e: any) { setError(e?.message); } finally { setSaving(false); }
   };
 
   const resolve = async (i: Incapacity, status: 'aprobada' | 'rechazada') => {
     try { await setIncapacityStatus(i.id, status); await load(); } catch (e: any) { setError(e?.message); }
   };
 
+  const openFile = async (path: string) => {
+    const url = await signedNovedadUrl(path);
+    if (url) window.open(url, '_blank');
+    else setError('No se pudo abrir el soporte.');
+  };
+
+  const labelFor = (k: string) => types.find((t) => t.kind === k)?.label ?? k.replace(/_/g, ' ');
+
   if (loading) return <div className="flex justify-center py-10"><Spinner /></div>;
 
   return (
     <div className="space-y-4">
-      <div><Button onClick={() => setShow(true)} leftIcon={<Plus className="w-4 h-4" />}>Subir incapacidad</Button></div>
+      <div><Button onClick={() => { reset(); setShow(true); }} leftIcon={<Plus className="w-4 h-4" />}>Subir novedad</Button></div>
       <Card>
         {items.length === 0 ? (
-          <EmptyState icon={<CalendarDays className="w-12 h-12" />} title="Sin incapacidades" description="Sube una incapacidad para que el admin la apruebe." />
+          <EmptyState icon={<CalendarDays className="w-12 h-12" />} title="Sin novedades"
+            description="Registra incapacidades, licencias (maternidad, paternidad, luto…) y demás novedades del personal." />
         ) : (
           <div className="overflow-x-auto">
             <table className="suma-table">
-              <thead><tr><th>Empleado</th><th>Tipo</th><th>Desde</th><th>Hasta</th><th>Días</th><th>Estado</th><th></th></tr></thead>
+              <thead><tr><th>Empleado</th><th>Novedad</th><th>Desde</th><th>Hasta</th><th>Días</th><th>Soporte</th><th>Estado</th><th></th></tr></thead>
               <tbody>
                 {items.map((i) => (
                   <tr key={i.id}>
                     <td className="font-medium">{i.employee_name}</td>
-                    <td className="text-sm">{i.kind.replace('_', ' ')}</td>
+                    <td className="text-sm">{labelFor(i.kind)}</td>
                     <td className="text-sm">{i.date_from}</td>
                     <td className="text-sm">{i.date_to}</td>
                     <td className="font-mono">{i.days}</td>
+                    <td>
+                      {i.file_url
+                        ? <button onClick={() => openFile(i.file_url!)} className="text-suma-600 hover:underline text-xs inline-flex items-center gap-1"><FileText className="w-3.5 h-3.5" /> Ver</button>
+                        : <span className="text-gray-400 text-xs">—</span>}
+                    </td>
                     <td><Badge variant={i.status === 'aprobada' ? 'green' : i.status === 'rechazada' ? 'red' : 'yellow'}>{i.status}</Badge></td>
                     <td>
                       {isAdmin && i.status === 'pendiente' && (
@@ -205,24 +267,48 @@ function IncapacidadesTab({ companyId, employees, isAdmin, onChange, setError }:
         )}
       </Card>
 
-      <Modal isOpen={show} onClose={() => setShow(false)} title="Subir incapacidad" size="md">
+      <Modal isOpen={show} onClose={() => setShow(false)} title="Subir novedad" size="md">
         <div className="p-6 space-y-4">
-          <SelectField label="Empleado *" value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })}>
+          <SelectField label="Empleado *" value={empId} onChange={(e) => setEmpId(e.target.value)}>
             <option value="">— Selecciona —</option>
             {employees.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
           </SelectField>
-          <SelectField label="Tipo" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
-            <option value="enfermedad_general">Enfermedad general</option>
-            <option value="laboral">Accidente laboral</option>
-            <option value="maternidad">Maternidad / paternidad</option>
+          <SelectField label="Tipo de novedad" value={kind} onChange={(e) => onPickKind(e.target.value)}>
+            {types.map((t) => <option key={t.kind} value={t.kind}>{t.label}</option>)}
           </SelectField>
+          {selectedType && (
+            <p className="text-xs text-gray-500 -mt-2">
+              {selectedType.default_days
+                ? `Por ley ≈ ${selectedType.default_days} días (${selectedType.day_basis}). Se sugiere la fecha fin automáticamente; puedes ajustarla.`
+                : `Los días se toman de las fechas (${selectedType.day_basis}).`}
+              {` · Lo paga: ${selectedType.paid_by.replace('_', ' ')}.`}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Desde *" type="date" value={form.date_from} onChange={(e) => setForm({ ...form, date_from: e.target.value })} />
-            <Field label="Hasta *" type="date" value={form.date_to} onChange={(e) => setForm({ ...form, date_to: e.target.value })} />
+            <Field label="Desde *" type="date" value={from} onChange={(e) => onPickFrom(e.target.value)} />
+            <Field label="Hasta *" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+          {from && to && (
+            <div className="bg-suma-50 dark:bg-suma-950 rounded-lg px-4 py-2 text-sm">
+              Días calculados: <strong className="font-mono">{computedDays}</strong> ({basis})
+            </div>
+          )}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Soporte (PDF / imagen){selectedType?.requires_file ? ' *' : ''}
+            </label>
+            <input type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              className="block w-full text-sm text-gray-600 dark:text-gray-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-suma-600 file:text-white file:text-sm hover:file:bg-suma-700" />
+            <p className="text-xs text-gray-400 mt-1">Certificado médico, registro civil, acta de defunción, etc. según la novedad.</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Observaciones</label>
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2}
+              className="w-full px-3.5 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-suma-500 focus:ring-1 focus:ring-suma-500" />
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setShow(false)}>Cancelar</Button>
-            <Button onClick={save} loading={saving}>Subir</Button>
+            <Button onClick={save} loading={saving} leftIcon={<Plus className="w-4 h-4" />}>Subir novedad</Button>
           </div>
         </div>
       </Modal>
