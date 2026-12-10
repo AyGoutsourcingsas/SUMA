@@ -34,13 +34,44 @@ export async function getCurrentUser(): Promise<CompanyUser | null> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
 
+  // Perfil en company_users. maybeSingle(): NO lanza si no hay fila
+  // (antes usaba .single(), que devolvía error y rompía el login/2FA
+  //  del superadmin cuando aún no tenía registro en company_users).
   const { data } = await supabase
     .from('company_users')
     .select('*')
     .eq('auth_id', user.id)
-    .single();
+    .maybeSingle();
 
-  return data;
+  if (data) return data as CompanyUser;
+
+  // Sin fila en company_users. Si el correo está en la tabla superadmins,
+  // es el superadmin de SUMA: devolvemos un perfil sintético para que la
+  // consola funcione aunque falte el registro (dato faltante no debe
+  // bloquear el acceso). El backend sigue validando con is_superadmin().
+  const email = user.email ?? '';
+  if (email) {
+    const { data: sa } = await supabase
+      .from('superadmins')
+      .select('email')
+      .eq('email', email)
+      .maybeSingle();
+    if (sa) {
+      return {
+        id: user.id,
+        auth_id: user.id,
+        company_id: '',
+        name: (user.user_metadata?.name as string) ?? email,
+        email,
+        role: 'superadmin',
+        status: 'Activo',
+        permissions: [],
+        created_at: user.created_at ?? new Date().toISOString(),
+      } as CompanyUser;
+    }
+  }
+
+  return null;
 }
 
 /**

@@ -165,6 +165,16 @@ export default function App() {
             dispatch({ type: 'SET_COMPANY', payload: company });
             dispatch({ type: 'SET_MODULES', payload: modules });
             dispatch({ type: 'SET_MFA_PENDING', payload: false });
+            // La puerta de 2FA se renderiza fuera del router y el usuario pudo
+            // llegar aquí estando en /login. Si seguimos en una ruta pública
+            // (login o raíz), lo mandamos a su destino: /ops el superadmin, el
+            // portal los demás. Sin esto, el router muestra Login otra vez y
+            // parece que "lo sacó a poner credenciales".
+            const path = window.location.pathname;
+            const onPublic = path === '/login' || path === '/';
+            if (onPublic) {
+              window.history.replaceState(null, '', '/portal');
+            }
           } catch (e) {
             // Mantener la puerta; el reto mostrará que algo falló al cargar.
             throw e;
