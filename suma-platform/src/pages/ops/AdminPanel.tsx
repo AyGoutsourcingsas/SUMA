@@ -16,8 +16,8 @@ import { useIsSuperAdmin } from '@/store/AppStore';
 import { formatCOP } from '@/config/brand';
 import {
   fetchCompanies, fetchCompanyModules, createCompany, setCompanyModule,
-  activateAllModules, fetchCompanyOverview,
-  type AdminCompany, type AdminCompanyModule, type CompanyOverview,
+  activateAllModules, fetchCompanyOverview, fetchCompanyUsers,
+  type AdminCompany, type AdminCompanyModule, type CompanyOverview, type AdminCompanyUser,
 } from '@/services/admin';
 import { createCompanyUser } from '@/services/users';
 import type { CompanyModuleStatus } from '@/types/domain';
@@ -39,6 +39,7 @@ export default function AdminPanel() {
   const [selectedId, setSelectedId] = useState<string>('');
   const [modules, setModules] = useState<AdminCompanyModule[]>([]);
   const [overview, setOverview] = useState<CompanyOverview | null>(null);
+  const [companyUsers, setCompanyUsers] = useState<AdminCompanyUser[]>([]);
   const [loadingCompany, setLoadingCompany] = useState(false);
 
   // Crear empresa
@@ -67,12 +68,17 @@ export default function AdminPanel() {
   const loadCompanyDetail = async (id: string) => {
     if (!id) return;
     setLoadingCompany(true); setError(null);
-    try {
-      const [m, o] = await Promise.all([fetchCompanyModules(id), fetchCompanyOverview(id)]);
-      setModules(m); setOverview(o);
-    } catch (e: any) {
-      setError(e?.message || 'No se pudo cargar el detalle de la empresa.');
-    } finally { setLoadingCompany(false); }
+    // Cada carga es independiente: si una falla (p. ej. overview por una tabla
+    // que aún no existe), las demás (módulos, usuarios) igual se muestran.
+    const [m, o, u] = await Promise.allSettled([
+      fetchCompanyModules(id), fetchCompanyOverview(id), fetchCompanyUsers(id),
+    ]);
+    setModules(m.status === 'fulfilled' ? m.value : []);
+    setOverview(o.status === 'fulfilled' ? o.value : null);
+    setCompanyUsers(u.status === 'fulfilled' ? u.value : []);
+    const failed = [m, o, u].find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+    if (failed) setError(failed.reason?.message || 'Parte del detalle no se pudo cargar (revisa que aplicaste todas las migraciones).');
+    setLoadingCompany(false);
   };
 
   useEffect(() => { loadCompanies(); }, []);
@@ -224,27 +230,65 @@ export default function AdminPanel() {
                   </div>
                 </CardHeader>
                 <CardBody>
-                  <div className="space-y-2">
-                    {modules.map((m) => (
-                      <div key={m.module_id} className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-ink-border last:border-0">
-                        <div className="flex items-center gap-3">
-                          <span className="font-medium text-gray-900 dark:text-white text-sm w-32">{m.name}</span>
-                          <Badge variant={STATUS_VARIANT[m.status]}>{STATUS_LABEL[m.status]}</Badge>
+                  {modules.length === 0 ? (
+                    <p className="text-sm text-gray-500">
+                      No se cargaron los módulos. Verifica que aplicaste la migración 021 en Supabase y pulsa Actualizar.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {modules.map((m) => (
+                        <div key={m.module_id} className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-ink-border last:border-0">
+                          <div className="flex items-center gap-3">
+                            <span className="font-medium text-gray-900 dark:text-white text-sm w-32">{m.name}</span>
+                            <Badge variant={STATUS_VARIANT[m.status]}>{STATUS_LABEL[m.status]}</Badge>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {m.status === 'activo' ? (
+                              <Button size="xs" variant="ghost" onClick={() => changeModule(m.module_id, 'suspendido')} leftIcon={<Power className="w-3.5 h-3.5" />}>
+                                Apagar
+                              </Button>
+                            ) : (
+                              <Button size="xs" variant="secondary" onClick={() => changeModule(m.module_id, 'activo')} leftIcon={<Power className="w-3.5 h-3.5" />}>
+                                Activar
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          {m.status === 'activo' ? (
-                            <Button size="xs" variant="ghost" onClick={() => changeModule(m.module_id, 'suspendido')} leftIcon={<Power className="w-3.5 h-3.5" />}>
-                              Apagar
-                            </Button>
-                          ) : (
-                            <Button size="xs" variant="secondary" onClick={() => changeModule(m.module_id, 'activo')} leftIcon={<Power className="w-3.5 h-3.5" />}>
-                              Activar
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                  )}
+                </CardBody>
+              </Card>
+
+              {/* Usuarios de la empresa */}
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold text-gray-900 dark:text-white">Usuarios</h3>
+                    <Button size="sm" variant="secondary" onClick={() => setShowUser(true)} leftIcon={<UserPlus className="w-4 h-4" />}>
+                      Crear usuario
+                    </Button>
                   </div>
+                </CardHeader>
+                <CardBody>
+                  {companyUsers.length === 0 ? (
+                    <p className="text-sm text-gray-500">Esta empresa aún no tiene usuarios. Crea el primero.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {companyUsers.map((u) => (
+                        <div key={u.auth_id} className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-ink-border last:border-0">
+                          <div>
+                            <p className="font-medium text-gray-900 dark:text-white text-sm">{u.name || u.email}</p>
+                            <p className="text-xs text-gray-400">{u.email}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge variant="blue">{u.role}</Badge>
+                            <Badge variant={u.status === 'Activo' ? 'green' : 'gray'}>{u.status}</Badge>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </CardBody>
               </Card>
 

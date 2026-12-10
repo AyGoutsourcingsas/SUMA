@@ -13,7 +13,7 @@ export default function TwoFactorChallenge({
   onVerified,
   onCancel,
 }: {
-  onVerified: () => void;
+  onVerified: () => void | Promise<void>;
   onCancel?: () => void;
 }) {
   const [code, setCode] = useState('');
@@ -26,9 +26,16 @@ export default function TwoFactorChallenge({
     setLoading(true);
     try {
       await verifyStepUp(code);
-      onVerified();
     } catch {
       setError('Código incorrecto o vencido. Abre tu app de autenticación e intenta con el código vigente.');
+      setLoading(false);
+      return;
+    }
+    // El código fue correcto; ahora cargamos la sesión.
+    try {
+      await onVerified();
+    } catch (err) {
+      setError((err as Error)?.message || 'Código verificado, pero no se pudo cargar tu cuenta. Reintenta.');
     } finally {
       setLoading(false);
     }
