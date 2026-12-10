@@ -12,6 +12,7 @@ import CostosModule from './modules/CostosModule';
 import InventariosModule from './modules/InventariosModule';
 import VentasModule from './modules/VentasModule';
 import CostosInventarioWorkspace from './modules/CostosInventarioWorkspace';
+import NominaModule from './modules/NominaModule';
 import CobrosModule from './modules/CobrosModule';
 import TareasModule from './modules/TareasModule';
 import RrhhModule from './modules/RrhhModule';
@@ -76,7 +77,7 @@ export default function ModuleWorkspace() {
     case 'tareas':
       return <TareasModule />;
     case 'nomina':
-      return <StubModule name="Nómina" />;
+      return <NominaModule />;
     case 'cobros':
       return <CobrosModule />;
     default:
