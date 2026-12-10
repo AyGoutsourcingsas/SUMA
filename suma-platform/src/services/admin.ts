@@ -1,0 +1,90 @@
+// ============================================================
+// SUMA Platform — Servicio del Panel del Superadmin
+// Crear empresas, activar/apagar módulos por empresa, resumen 360.
+// Todo pasa por RPCs que validan is_superadmin() en la base (seguro).
+// ============================================================
+import { supabase } from './supabase';
+import type { CompanyModuleStatus } from '@/types/domain';
+
+export interface AdminCompany {
+  id: string;
+  name: string;
+  nit: string;
+  commercial_name: string | null;
+  city: string | null;
+  created_at: string;
+}
+
+export interface AdminCompanyModule {
+  module_id: string;
+  name: string;
+  status: CompanyModuleStatus;
+}
+
+export interface CompanyOverview {
+  company: { id: string; name: string; nit: string; city: string | null } | null;
+  modules_active: number;
+  users: number;
+  hr_requests_pending: number;
+  last_billing: { period: string; total: number; status: string } | null;
+}
+
+/** Lista todas las empresas (el superadmin las ve todas por RLS). */
+export async function fetchCompanies(): Promise<AdminCompany[]> {
+  const { data, error } = await supabase
+    .from('companies')
+    .select('id, name, nit, commercial_name, city, created_at')
+    .order('name');
+  if (error) throw error;
+  return (data ?? []) as AdminCompany[];
+}
+
+/** Módulos de una empresa con su estado. */
+export async function fetchCompanyModules(companyId: string): Promise<AdminCompanyModule[]> {
+  const { data, error } = await supabase
+    .from('company_modules')
+    .select('module_id, name, status')
+    .eq('company_id', companyId)
+    .order('name');
+  if (error) throw error;
+  return (data ?? []) as AdminCompanyModule[];
+}
+
+/** Crea una empresa (RPC): siembra defaults + crea sus módulos. Devuelve el id. */
+export async function createCompany(
+  name: string, nit: string, commercialName?: string, city?: string,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('create_company_admin', {
+    p_name: name,
+    p_nit: nit,
+    p_commercial_name: commercialName ?? null,
+    p_city: city ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Cambia el estado de un módulo de una empresa. */
+export async function setCompanyModule(
+  companyId: string, moduleId: string, status: CompanyModuleStatus,
+): Promise<void> {
+  const { error } = await supabase.rpc('set_company_module', {
+    p_company: companyId,
+    p_module: moduleId,
+    p_status: status,
+  });
+  if (error) throw error;
+}
+
+/** Activa TODOS los módulos de una empresa (atajo de pruebas). */
+export async function activateAllModules(companyId: string): Promise<void> {
+  const { error } = await supabase.rpc('activate_all_modules', { p_company: companyId });
+  if (error) throw error;
+}
+
+/** Resumen 360 de una empresa (módulos activos, usuarios, cobro, solicitudes RRHH). */
+export async function fetchCompanyOverview(companyId: string): Promise<CompanyOverview> {
+  const { data, error } = await supabase.rpc('admin_company_overview', { p_company: companyId });
+  if (error) throw error;
+  return data as CompanyOverview;
+}
