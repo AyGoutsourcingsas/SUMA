@@ -20,9 +20,10 @@ export interface Employee {
   email: string | null;
   phone: string | null;
   notes: string | null;
+  auth_id: string | null;   // login del empleado (si tiene acceso)
 }
 
-export type EmployeeInput = Omit<Employee, 'id' | 'company_id'>;
+export type EmployeeInput = Omit<Employee, 'id' | 'company_id' | 'auth_id'>;
 
 export type HrRequestType = 'vacaciones' | 'desprendible' | 'certificado_laboral' | 'certificado_ingresos' | 'afiliacion_ss' | 'otro';
 export type HrRequestStatus = 'pendiente' | 'en_tramite' | 'aprobada' | 'rechazada' | 'tramitada';
@@ -118,4 +119,41 @@ export async function billHrRequest(requestId: string, period: string): Promise<
   const { data, error } = await supabase.rpc('bill_hr_request', { p_request: requestId, p_period: period });
   if (error) throw error;
   return data as { facturado: boolean; valor: number };
+}
+
+/** Próximo código de empleado sugerido (EMP-001, EMP-002…) para la empresa. */
+export async function nextEmployeeCode(companyId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('next_employee_code', { p_company: companyId });
+  if (error) return '';
+  return (data as string) ?? '';
+}
+
+/**
+ * Crea un ACCESO (login) para un empleado: cuenta Auth + company_users +
+ * vincula employees.auth_id. Va por Netlify Function con service_role.
+ */
+export async function createEmployeeAccess(input: {
+  employeeId: string;
+  email: string;
+  password: string;
+  name?: string;
+  companyId: string;
+  role?: 'admin' | 'editor' | 'user' | 'viewer';
+}): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  if (!token) throw new Error('No hay sesión activa.');
+
+  const res = await fetch('/.netlify/functions/create-employee-access', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(input),
+  });
+  const raw = await res.text();
+  let data: any = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { /* no JSON */ }
+  if (!res.ok) {
+    if (res.status === 404) throw new Error('La función create-employee-access no está desplegada. Haz "Clear cache and deploy" en Netlify.');
+    throw new Error(data?.error || raw || `Error ${res.status}.`);
+  }
 }

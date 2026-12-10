@@ -5,7 +5,7 @@
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Users, Plus, RefreshCw, Edit2, Trash2, Inbox, Check, X, Receipt,
+  Users, Plus, RefreshCw, Edit2, Trash2, Inbox, Check, X, Receipt, KeyRound,
 } from 'lucide-react';
 import {
   Card, Button, Badge, Alert, Spinner, Field, SelectField, Modal, EmptyState, StatCard,
@@ -15,6 +15,7 @@ import { formatCOP } from '@/config/brand';
 import {
   fetchEmployees, createEmployee, updateEmployee, deleteEmployee,
   fetchHrRequests, createHrRequest, updateHrRequest, billHrRequest,
+  nextEmployeeCode, createEmployeeAccess,
   REQUEST_TYPE_LABEL, REQUEST_STATUS_LABEL,
   type Employee, type EmployeeInput, type HrRequest, type HrRequestType, type HrRequestStatus,
 } from '@/services/modules/rrhh';
@@ -51,6 +52,7 @@ export default function RrhhModule() {
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
   const [empForm, setEmpForm] = useState<EmployeeInput>({ ...EMPTY_EMP });
   const [deletingEmp, setDeletingEmp] = useState<Employee | null>(null);
+  const [accessEmp, setAccessEmp] = useState<Employee | null>(null);  // crear login
 
   // Solicitud form
   const [showReq, setShowReq] = useState(false);
@@ -81,7 +83,15 @@ export default function RrhhModule() {
   if (loading) return <div className="page-container flex justify-center py-20"><Spinner size="lg" /></div>;
 
   // ── Empleados ──
-  const openCreateEmp = () => { setEditingEmp(null); setEmpForm({ ...EMPTY_EMP }); setShowEmp(true); };
+  const openCreateEmp = async () => {
+    setEditingEmp(null);
+    // Sugerir el próximo código automático (EMP-001, EMP-002…). El usuario
+    // puede dejarlo o cambiarlo; si lo borra, la base lo autogenera igual.
+    let code = '';
+    if (companyId) { try { code = await nextEmployeeCode(companyId); } catch { code = ''; } }
+    setEmpForm({ ...EMPTY_EMP, code });
+    setShowEmp(true);
+  };
   const openEditEmp = (e: Employee) => {
     setEditingEmp(e);
     setEmpForm({ code: e.code ?? '', full_name: e.full_name, doc_id: e.doc_id ?? '', position: e.position ?? '', area: e.area ?? '', contract_type: e.contract_type ?? 'indefinido', start_date: e.start_date, base_salary: e.base_salary, status: e.status, email: e.email ?? '', phone: e.phone ?? '', notes: e.notes ?? '' });
@@ -180,7 +190,7 @@ export default function RrhhModule() {
             ) : (
               <div className="overflow-x-auto">
                 <table className="suma-table">
-                  <thead><tr><th>Código</th><th>Nombre</th><th>Cargo</th><th>Área</th><th>Contrato</th><th>Ingreso</th><th>Estado</th><th></th></tr></thead>
+                  <thead><tr><th>Código</th><th>Nombre</th><th>Cargo</th><th>Área</th><th>Contrato</th><th>Ingreso</th><th>Estado</th><th>Acceso</th><th></th></tr></thead>
                   <tbody>
                     {employees.map((e) => (
                       <tr key={e.id}>
@@ -191,6 +201,13 @@ export default function RrhhModule() {
                         <td className="text-sm text-gray-500">{e.contract_type || '—'}</td>
                         <td className="text-sm text-gray-500">{e.start_date || '—'}</td>
                         <td><Badge variant={e.status === 'activo' ? 'green' : e.status === 'vacaciones' ? 'yellow' : 'gray'}>{e.status}</Badge></td>
+                        <td>
+                          {e.auth_id
+                            ? <Badge variant="green">Con acceso</Badge>
+                            : isSuperAdmin
+                              ? <Button size="xs" variant="ghost" onClick={() => setAccessEmp(e)} leftIcon={<KeyRound className="w-3.5 h-3.5" />}>Crear acceso</Button>
+                              : <span className="text-xs text-gray-400">Sin acceso</span>}
+                        </td>
                         <td>
                           {canEdit && (
                             <div className="flex items-center gap-1">
@@ -332,6 +349,16 @@ export default function RrhhModule() {
         </div>
       </Modal>
 
+      {/* Crear acceso (login) del empleado */}
+      {accessEmp && companyId && (
+        <CreateAccessModal
+          employee={accessEmp}
+          companyId={companyId}
+          onClose={() => setAccessEmp(null)}
+          onDone={() => { setAccessEmp(null); setInfo('Acceso creado. Comparte el correo y la contraseña con el empleado.'); load(); }}
+        />
+      )}
+
       {/* Eliminar empleado */}
       <Modal isOpen={!!deletingEmp} onClose={() => setDeletingEmp(null)} title="Eliminar colaborador" size="sm">
         <div className="p-6 space-y-4">
@@ -343,5 +370,59 @@ export default function RrhhModule() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+// Genera un login para un empleado. El correo se precarga de su ficha.
+// Queda ligado a employees.auth_id (migración 028). Va por Netlify Function.
+function CreateAccessModal({
+  employee, companyId, onClose, onDone,
+}: {
+  employee: Employee;
+  companyId: string;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [email, setEmail] = useState(employee.email ?? '');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState<'admin' | 'editor' | 'user' | 'viewer'>('editor');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const save = async () => {
+    if (!email.trim()) { setErr('El correo es obligatorio.'); return; }
+    if (password.length < 8) { setErr('La contraseña debe tener al menos 8 caracteres.'); return; }
+    setSaving(true); setErr(null);
+    try {
+      await createEmployeeAccess({
+        employeeId: employee.id, email: email.trim(), password,
+        name: employee.full_name, companyId, role,
+      });
+      onDone();
+    } catch (e: any) { setErr(e?.message || 'No se pudo crear el acceso.'); } finally { setSaving(false); }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title={`Crear acceso · ${employee.full_name}`} size="md">
+      <div className="p-6 space-y-4">
+        {err && <Alert type="error">{err}</Alert>}
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          Se creará un usuario para que <strong>{employee.full_name}</strong> entre a SUMA, vea sus tareas
+          y fiche su turno en Productividad. Cuenta para el tope de usuarios del plan.
+        </p>
+        <Field label="Correo *" required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="empleado@empresa.com" />
+        <Field label="Contraseña temporal *" required value={password} onChange={(e) => setPassword(e.target.value)}
+          placeholder="Mínimo 8 caracteres" hint="El empleado puede cambiarla luego desde '¿Olvidaste tu contraseña?'." />
+        <SelectField label="Rol" value={role} onChange={(e) => setRole(e.target.value as 'admin' | 'editor' | 'user' | 'viewer')}>
+          <option value="editor">Editor (ejecuta y marca sus tareas)</option>
+          <option value="viewer">Consulta (solo lectura)</option>
+          <option value="admin">Administrador (configura la empresa)</option>
+        </SelectField>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button onClick={save} loading={saving} leftIcon={<KeyRound className="w-4 h-4" />}>Crear acceso</Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

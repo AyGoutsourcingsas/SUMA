@@ -8,17 +8,18 @@ import {
 } from '@/components/ui';
 import { useActiveCompanyId, useCanEdit } from '@/store/AppStore';
 import {
-  fetchTasks, fetchCompanyUsers, createTask, updateTask, deleteTask,
+  fetchTasks, fetchEmployeesForTasks, createTask, updateTask, deleteTask,
   PRIORITY_LABEL, STATUS_LABEL,
   type Task, type TaskInput, type TaskPriority, type TaskStatus,
 } from '@/services/modules/tareas';
+import TareasCalendario from './TareasCalendario';
 
 const PRIORITY_VARIANT: Record<TaskPriority, 'red' | 'yellow' | 'green'> = { alta: 'red', media: 'yellow', baja: 'green' };
 const STATUS_VARIANT: Record<TaskStatus, 'blue' | 'yellow' | 'green'> = { abierta: 'blue', en_espera: 'yellow', completada: 'green' };
 
 type Filter = 'todas' | 'abierta' | 'completada' | 'alta';
 
-const EMPTY: TaskInput = { title: '', description: '', assignee_id: null, priority: 'media', status: 'abierta', tag: '', due_date: null, progress: 0 };
+const EMPTY: TaskInput = { title: '', description: '', employee_id: null, priority: 'media', status: 'abierta', tag: '', due_date: null, progress: 0 };
 
 export default function TareasModule() {
   const companyId = useActiveCompanyId();
@@ -27,8 +28,9 @@ export default function TareasModule() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [users, setUsers] = useState<{ auth_id: string; name: string }[]>([]);
+  const [employees, setEmployees] = useState<{ id: string; full_name: string }[]>([]);
   const [filter, setFilter] = useState<Filter>('todas');
+  const [view, setView] = useState<'lista' | 'calendario'>('lista');
 
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Task | null>(null);
@@ -39,10 +41,10 @@ export default function TareasModule() {
   const load = async () => {
     setLoading(true); setError(null);
     try {
-      const [t, u] = await Promise.all([fetchTasks(), companyId ? fetchCompanyUsers(companyId) : Promise.resolve([])]);
-      setTasks(t); setUsers(u);
+      const [t, e] = await Promise.all([fetchTasks(), fetchEmployeesForTasks()]);
+      setTasks(t); setEmployees(e);
     } catch (e: any) {
-      setError(e?.message || 'No se pudieron cargar las tareas. ¿Aplicaste la migración 019 en Supabase?');
+      setError(e?.message || 'No se pudieron cargar las tareas. ¿Aplicaste las migraciones 019 y 028 en Supabase?');
     } finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
@@ -65,7 +67,7 @@ export default function TareasModule() {
   const openCreate = () => { setEditing(null); setForm({ ...EMPTY }); setShowForm(true); };
   const openEdit = (t: Task) => {
     setEditing(t);
-    setForm({ title: t.title, description: t.description ?? '', assignee_id: t.assignee_id, priority: t.priority, status: t.status, tag: t.tag ?? '', due_date: t.due_date, progress: t.progress });
+    setForm({ title: t.title, description: t.description ?? '', employee_id: t.employee_id, priority: t.priority, status: t.status, tag: t.tag ?? '', due_date: t.due_date, progress: t.progress });
     setShowForm(true);
   };
 
@@ -95,12 +97,28 @@ export default function TareasModule() {
           <h1 className="text-2xl font-heading font-bold text-gray-900 dark:text-white">Tareas</h1>
         </div>
         <div className="flex gap-2">
-          {canEdit && <Button onClick={openCreate} leftIcon={<Plus className="w-4 h-4" />}>Nueva tarea</Button>}
+          {canEdit && view === 'lista' && <Button onClick={openCreate} leftIcon={<Plus className="w-4 h-4" />}>Nueva tarea</Button>}
           <Button variant="ghost" onClick={load} leftIcon={<RefreshCw className="w-4 h-4" />}>Actualizar</Button>
         </div>
       </div>
 
+      {/* Toggle Lista / Calendario */}
+      <div className="inline-flex p-1 rounded-xl bg-gray-100 dark:bg-ink-700 gap-1 mb-4">
+        {([['lista', 'Lista'], ['calendario', 'Calendario']] as ['lista' | 'calendario', string][]).map(([k, label]) => (
+          <button key={k} onClick={() => setView(k)}
+            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+              view === k ? 'bg-white dark:bg-ink-800 text-suma-700 dark:text-suma-300 shadow-card' : 'text-gray-500 dark:text-gray-400'
+            }`}>{label}</button>
+        ))}
+      </div>
+
       {error && <Alert type="error" className="mb-4">{error}</Alert>}
+
+      {view === 'calendario' ? (
+        <TareasCalendario companyId={companyId} employees={employees} canEdit={canEdit} />
+      ) : (
+      <>
+      {/* ===== Vista Lista ===== */}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <StatCard title="Abiertas" value={stats.abiertas} icon={<ListChecks className="w-5 h-5" />} color="blue" />
@@ -143,7 +161,7 @@ export default function TareasModule() {
                       </td>
                       <td className={`font-medium ${t.status === 'completada' ? 'line-through text-gray-400' : 'text-gray-900 dark:text-white'}`}>{t.title}</td>
                       <td className="text-xs text-gray-500">{t.tag || '—'}</td>
-                      <td className="text-sm">{t.assignee_name || <span className="text-gray-400">Sin asignar</span>}</td>
+                      <td className="text-sm">{t.employee_name || t.assignee_name || <span className="text-gray-400">Sin asignar</span>}</td>
                       <td><Badge variant={PRIORITY_VARIANT[t.priority]}>{PRIORITY_LABEL[t.priority]}</Badge></td>
                       <td><Badge variant={STATUS_VARIANT[t.status]}>{STATUS_LABEL[t.status]}</Badge></td>
                       <td>
@@ -169,6 +187,9 @@ export default function TareasModule() {
         )}
       </Card>
 
+      </>
+      )}
+
       {/* Modal crear/editar */}
       <Modal isOpen={showForm} onClose={() => setShowForm(false)} title={editing ? 'Editar tarea' : 'Nueva tarea'} size="lg">
         <div className="p-6 space-y-4">
@@ -180,9 +201,9 @@ export default function TareasModule() {
               className="w-full px-3.5 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-suma-500 focus:ring-1 focus:ring-suma-500" />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <SelectField label="Responsable" value={form.assignee_id ?? ''} onChange={(e) => setForm((f) => ({ ...f, assignee_id: e.target.value || null }))}>
+            <SelectField label="Responsable (empleado)" value={form.employee_id ?? ''} onChange={(e) => setForm((f) => ({ ...f, employee_id: e.target.value || null }))}>
               <option value="">(Sin asignar)</option>
-              {users.map((u) => <option key={u.auth_id} value={u.auth_id}>{u.name}</option>)}
+              {employees.map((emp) => <option key={emp.id} value={emp.id}>{emp.full_name}</option>)}
             </SelectField>
             <Field label="Etiqueta / proyecto" value={form.tag ?? ''} onChange={(e) => setForm((f) => ({ ...f, tag: e.target.value }))} placeholder="Ej. Cocina, Mantenimiento" />
             <SelectField label="Prioridad" value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value as TaskPriority }))}>

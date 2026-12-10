@@ -15,6 +15,8 @@ export interface Task {
   title: string;
   description: string | null;
   assignee_id: string | null;
+  employee_id: string | null;
+  employee_name?: string;
   assignee_name?: string;
   priority: TaskPriority;
   status: TaskStatus;
@@ -29,6 +31,7 @@ export interface TaskInput {
   title: string;
   description?: string | null;
   assignee_id?: string | null;
+  employee_id?: string | null;
   priority?: TaskPriority;
   status?: TaskStatus;
   tag?: string | null;
@@ -39,13 +42,17 @@ export interface TaskInput {
 export async function fetchTasks(): Promise<Task[]> {
   const { data, error } = await supabase
     .from('tasks')
-    .select('*, company_users:assignee_id(name)')
+    .select('*, company_users:assignee_id(name), employees:employee_id(full_name)')
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []).map((t: any) => ({ ...t, assignee_name: t.company_users?.name ?? null })) as Task[];
+  return (data ?? []).map((t: any) => ({
+    ...t,
+    assignee_name: t.company_users?.name ?? null,
+    employee_name: t.employees?.full_name ?? null,
+  })) as Task[];
 }
 
-/** Usuarios de la empresa (para asignar). */
+/** Usuarios de la empresa (para asignar; compat). */
 export async function fetchCompanyUsers(companyId: string): Promise<{ auth_id: string; name: string }[]> {
   const { data, error } = await supabase
     .from('company_users')
@@ -54,6 +61,17 @@ export async function fetchCompanyUsers(companyId: string): Promise<{ auth_id: s
     .order('name');
   if (error) throw error;
   return (data ?? []) as { auth_id: string; name: string }[];
+}
+
+/** Empleados de la empresa (para asignar tareas por persona). */
+export async function fetchEmployeesForTasks(): Promise<{ id: string; full_name: string }[]> {
+  const { data, error } = await supabase
+    .from('employees')
+    .select('id, full_name')
+    .eq('status', 'activo')
+    .order('full_name');
+  if (error) throw error;
+  return (data ?? []) as { id: string; full_name: string }[];
 }
 
 export async function createTask(companyId: string, input: TaskInput): Promise<void> {
