@@ -4,7 +4,7 @@
 // crear empresas, activar/apagar módulos, ver resumen 360 (cobro,
 // solicitudes de RRHH, usuarios). Reservado al superadmin.
 // ============================================================
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Building, Plus, RefreshCw, CheckCircle2, Power, Receipt, Inbox, Users as UsersIcon,
   Zap, ShieldAlert, UserPlus, Trash2, Lock, Unlock, KeyRound, Settings2,
@@ -18,8 +18,9 @@ import {
   fetchCompanies, fetchCompanyModules, createCompany, setCompanyModule,
   activateAllModules, fetchCompanyOverview, fetchCompanyUsers,
   fetchCompanyUserLimit, updateCompany, setUserStatus, setUserRole, deleteCompany,
+  fetchCompanyBillings, fetchCompanyHrRequests, setBillingStatusAdmin,
   type AdminCompany, type AdminCompanyModule, type CompanyOverview, type AdminCompanyUser,
-  type CompanyUserLimit,
+  type CompanyUserLimit, type CompanyBilling, type CompanyHrRequestLite,
 } from '@/services/admin';
 import { createCompanyUser, resetUserPassword } from '@/services/users';
 import type { CompanyModuleStatus } from '@/types/domain';
@@ -49,6 +50,8 @@ export default function AdminPanel() {
   const [showEditCompany, setShowEditCompany] = useState(false);
   const [showDeleteCompany, setShowDeleteCompany] = useState(false);
   const [resetUser, setResetUser] = useState<AdminCompanyUser | null>(null);
+  // Detalle del resumen 360 (abre lista al pulsar una tarjeta)
+  const [detail, setDetail] = useState<null | 'modulos' | 'usuarios' | 'rrhh' | 'cobros'>(null);
 
   // Crear empresa
   const [showCreate, setShowCreate] = useState(false);
@@ -256,15 +259,16 @@ export default function AdminPanel() {
                 </div>
               </div>
 
-              {/* Resumen 360 */}
+              {/* Resumen 360 — cada tarjeta abre su lista (no solo el número) */}
               {overview && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <OverviewCard icon={<CheckCircle2 className="w-5 h-5" />} label="Módulos activos" value={String(overview.modules_active)} />
-                  <OverviewCard icon={<UsersIcon className="w-5 h-5" />} label="Usuarios" value={String(overview.users)} />
-                  <OverviewCard icon={<Inbox className="w-5 h-5" />} label="Solicitudes RRHH" value={String(overview.hr_requests_pending)} />
+                  <OverviewCard icon={<CheckCircle2 className="w-5 h-5" />} label="Módulos activos" value={String(overview.modules_active)} onClick={() => setDetail('modulos')} />
+                  <OverviewCard icon={<UsersIcon className="w-5 h-5" />} label="Usuarios" value={String(overview.users)} onClick={() => setDetail('usuarios')} />
+                  <OverviewCard icon={<Inbox className="w-5 h-5" />} label="Solicitudes RRHH" value={String(overview.hr_requests_pending)} onClick={() => setDetail('rrhh')} />
                   <OverviewCard icon={<Receipt className="w-5 h-5" />} label="Último cobro"
                     value={overview.last_billing ? formatCOP(overview.last_billing.total) : '—'}
-                    sub={overview.last_billing ? `${overview.last_billing.period} · ${overview.last_billing.status}` : 'sin cobros'} />
+                    sub={overview.last_billing ? `${overview.last_billing.period} · ${overview.last_billing.status}` : 'sin cobros'}
+                    onClick={() => setDetail('cobros')} />
                 </div>
               )}
 
@@ -428,6 +432,18 @@ export default function AdminPanel() {
         />
       )}
 
+      {/* Modal detalle del resumen 360 (lista) */}
+      {detail && selected && (
+        <OverviewDetailModal
+          kind={detail}
+          company={selected}
+          modules={modules}
+          users={companyUsers}
+          onClose={() => setDetail(null)}
+          onBillingChanged={() => { if (selectedId) loadCompanyDetail(selectedId); }}
+        />
+      )}
+
       {/* Modal crear usuario de la empresa */}
       <Modal isOpen={showUser} onClose={() => setShowUser(false)} title={`Nuevo usuario · ${selected?.name ?? ''}`} size="md">
         <div className="p-6 space-y-4">
@@ -455,14 +471,15 @@ export default function AdminPanel() {
   );
 }
 
-function OverviewCard({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: string; sub?: string }) {
+function OverviewCard({ icon, label, value, sub, onClick }: { icon: React.ReactNode; label: string; value: string; sub?: string; onClick?: () => void }) {
   return (
-    <div className="bg-white dark:bg-ink-800 rounded-xl border border-gray-200 dark:border-ink-border p-4 shadow-card">
-      <div className="flex items-center gap-2 text-suma-600 mb-2">{icon}</div>
+    <button type="button" onClick={onClick} disabled={!onClick}
+      className="text-left w-full bg-white dark:bg-ink-800 rounded-xl border border-gray-200 dark:border-ink-border p-4 shadow-card transition-all enabled:hover:border-suma-400 enabled:hover:shadow-card-hover enabled:cursor-pointer">
+      <div className="flex items-center justify-between text-suma-600 mb-2">{icon}{onClick && <span className="text-[10px] text-gray-400">ver →</span>}</div>
       <p className="text-xl font-heading font-extrabold text-gray-900 dark:text-white">{value}</p>
       <p className="text-xs text-gray-500">{label}</p>
       {sub && <p className="text-[11px] text-gray-400 mt-0.5">{sub}</p>}
-    </div>
+    </button>
   );
 }
 
@@ -590,5 +607,108 @@ function ResetPasswordModal({
         </div>
       </div>
     </Modal>
+  );
+}
+
+// Detalle del resumen 360: muestra la LISTA tras el número (lo que pediste).
+// Módulos y usuarios ya están en memoria; cobros y RRHH se cargan al abrir.
+const BILLING_LABEL: Record<string, string> = {
+  por_cobrar: 'Por cobrar', pagado: 'Pagado', vencido: 'Vencido', anulado: 'Anulado',
+};
+function OverviewDetailModal({
+  kind, company, modules, users, onClose, onBillingChanged,
+}: {
+  kind: 'modulos' | 'usuarios' | 'rrhh' | 'cobros';
+  company: AdminCompany;
+  modules: AdminCompanyModule[];
+  users: AdminCompanyUser[];
+  onClose: () => void;
+  onBillingChanged: () => void;
+}) {
+  const [billings, setBillings] = useState<CompanyBilling[]>([]);
+  const [hr, setHr] = useState<CompanyHrRequestLite[]>([]);
+  const [loading, setLoading] = useState(kind === 'cobros' || kind === 'rrhh');
+
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      try {
+        if (kind === 'cobros') { const b = await fetchCompanyBillings(company.id); if (!cancel) setBillings(b); }
+        if (kind === 'rrhh') { const r = await fetchCompanyHrRequests(company.id); if (!cancel) setHr(r); }
+      } finally { if (!cancel) setLoading(false); }
+    })();
+    return () => { cancel = true; };
+  }, [kind, company.id]);
+
+  const title: Record<typeof kind, string> = {
+    modulos: 'Módulos de la empresa', usuarios: 'Usuarios', rrhh: 'Solicitudes de RRHH', cobros: 'Historial de cobros',
+  } as any;
+
+  const markPaid = async (id: string) => { await setBillingStatusAdmin(id, 'pagado'); setBillings(await fetchCompanyBillings(company.id)); onBillingChanged(); };
+
+  return (
+    <Modal isOpen onClose={onClose} title={`${title[kind]} · ${company.name}`} size="lg">
+      <div className="p-6">
+        {loading ? (
+          <div className="flex justify-center py-8"><Spinner /></div>
+        ) : kind === 'modulos' ? (
+          modules.length === 0 ? <Empty text="Sin módulos." /> : (
+            <div className="divide-y divide-gray-100 dark:divide-ink-border">
+              {modules.map((m) => (
+                <Row key={m.module_id} left={m.name} right={<Badge variant={STATUS_VARIANT[m.status]}>{STATUS_LABEL[m.status]}</Badge>} />
+              ))}
+            </div>
+          )
+        ) : kind === 'usuarios' ? (
+          users.length === 0 ? <Empty text="Sin usuarios." /> : (
+            <div className="divide-y divide-gray-100 dark:divide-ink-border">
+              {users.map((u) => (
+                <Row key={u.auth_id} left={<span>{u.name || u.email}<span className="block text-xs text-gray-400">{u.email}</span></span>}
+                  right={<div className="flex gap-1.5"><Badge variant="blue">{u.role}</Badge><Badge variant={u.status === 'Activo' ? 'green' : 'gray'}>{u.status}</Badge></div>} />
+              ))}
+            </div>
+          )
+        ) : kind === 'rrhh' ? (
+          hr.length === 0 ? <Empty text="Sin solicitudes de RRHH." /> : (
+            <div className="divide-y divide-gray-100 dark:divide-ink-border">
+              {hr.map((r) => (
+                <Row key={r.id} left={<span className="capitalize">{r.type.replace(/_/g, ' ')}<span className="block text-xs text-gray-400">{r.employee_name ?? '—'}</span></span>}
+                  right={<Badge variant={r.status === 'aprobada' || r.status === 'tramitada' ? 'green' : r.status === 'rechazada' ? 'red' : 'yellow'}>{r.status}</Badge>} />
+              ))}
+            </div>
+          )
+        ) : (
+          billings.length === 0 ? <Empty text="Sin cobros generados." /> : (
+            <div className="divide-y divide-gray-100 dark:divide-ink-border">
+              {billings.map((b) => (
+                <Row key={b.id}
+                  left={<span>{b.period}<span className="block text-xs text-gray-400">{b.due_date ? `vence ${b.due_date}` : ''}{b.paid_at ? ` · pagado ${new Date(b.paid_at).toLocaleDateString('es-CO')}` : ''}</span></span>}
+                  right={
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-sm">{formatCOP(b.total)}</span>
+                      <Badge variant={b.status === 'pagado' ? 'green' : b.status === 'vencido' ? 'red' : b.status === 'anulado' ? 'gray' : 'yellow'}>{BILLING_LABEL[b.status] ?? b.status}</Badge>
+                      {b.status !== 'pagado' && b.status !== 'anulado' && (
+                        <Button size="xs" variant="ghost" onClick={() => markPaid(b.id)}>Marcar pagado</Button>
+                      )}
+                    </div>
+                  } />
+              ))}
+            </div>
+          )
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function Empty({ text }: { text: string }) {
+  return <p className="text-sm text-gray-500 py-4">{text}</p>;
+}
+function Row({ left, right }: { left: ReactNode; right: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <div className="text-sm text-gray-800 dark:text-gray-200 min-w-0">{left}</div>
+      <div className="flex-shrink-0">{right}</div>
+    </div>
   );
 }

@@ -14,7 +14,7 @@ import { useActiveCompanyId, useCanEdit, useIsAdmin } from '@/store/AppStore';
 import { formatCOP } from '@/config/brand';
 import { fetchEmployees, type Employee } from '@/services/modules/rrhh';
 import {
-  punch, fetchTimeEntries, computeWorkedHours,
+  punch, fetchTimeEntries, fetchTimeEntriesRange, computeWorkedHours, hoursByDay,
   fetchIncapacities, createIncapacity, setIncapacityStatus,
   fetchNovedadParams, calendarDays, businessDays, addDays, uploadNovedadFile, signedNovedadUrl,
   fetchPayrollParams, savePayrollParams, runPayroll, fetchPayrollRuns, fetchPayslips, markPayslipSent,
@@ -79,14 +79,27 @@ export default function NominaModule() {
 // ─────────────────────────────────────────── Productividad
 function ProductividadTab({ companyId, employees, canEdit }: { companyId: string; employees: Employee[]; canEdit: boolean }) {
   const [empId, setEmpId] = useState('');
+  const [range, setRange] = useState<'dia' | 'mes'>('dia');
+  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
+  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [entries, setEntries] = useState<TimeEntry[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
 
-  const load = async () => { if (empId) setEntries(await fetchTimeEntries(empId, today)); };
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [empId]);
+  const load = async () => {
+    if (!empId) { setEntries([]); return; }
+    if (range === 'dia') {
+      setEntries(await fetchTimeEntries(empId, day));
+    } else {
+      const from = `${month}-01`;
+      const to = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).toISOString().slice(0, 10);
+      setEntries(await fetchTimeEntriesRange(empId, from, to));
+    }
+  };
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [empId, range, day, month]);
 
-  const hours = useMemo(() => computeWorkedHours(entries), [entries]);
+  const hoursToday = useMemo(() => computeWorkedHours(entries), [entries]);
+  const perDay = useMemo(() => hoursByDay(entries), [entries]);
+  const monthTotal = useMemo(() => perDay.reduce((a, d) => a + d.hours, 0), [perDay]);
 
   const doPunch = async (event: TimeEvent) => {
     if (!empId) { setMsg('Elige un empleado primero.'); return; }
@@ -108,13 +121,28 @@ function ProductividadTab({ companyId, employees, canEdit }: { companyId: string
               <option value="">— Selecciona —</option>
               {employees.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
             </SelectField>
+            {/* Filtro Día / Mes */}
+            <div className="inline-flex p-1 rounded-xl bg-gray-100 dark:bg-ink-700 gap-1">
+              {([['dia', 'Día'], ['mes', 'Mes']] as ['dia' | 'mes', string][]).map(([k, label]) => (
+                <button key={k} onClick={() => setRange(k)}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                    range === k ? 'bg-white dark:bg-ink-800 text-suma-700 dark:text-suma-300 shadow-card' : 'text-gray-500 dark:text-gray-400'
+                  }`}>{label}</button>
+              ))}
+            </div>
+            {range === 'dia'
+              ? <Field label="Día" type="date" value={day} onChange={(e) => setDay(e.target.value)} className="w-44" />
+              : <Field label="Mes" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" />}
             <div className="flex items-center gap-2 bg-suma-50 dark:bg-suma-950 rounded-lg px-4 py-2">
               <Clock className="w-4 h-4 text-suma-600" />
-              <span className="text-sm">Hoy: <strong className="font-mono">{hours.toFixed(2)} h</strong></span>
+              {range === 'dia'
+                ? <span className="text-sm">Día: <strong className="font-mono">{hoursToday.toFixed(2)} h</strong></span>
+                : <span className="text-sm">Mes: <strong className="font-mono">{monthTotal.toFixed(2)} h</strong> ({perDay.length} días)</span>}
             </div>
           </div>
           {msg && <Alert type="error" className="mb-3">{msg}</Alert>}
-          {canEdit && (
+          {/* Fichar solo tiene sentido en la vista de día (hoy) */}
+          {canEdit && range === 'dia' && day === new Date().toISOString().slice(0, 10) && (
             <div className="flex flex-wrap gap-2">
               {BTNS.map(([ev, label]) => (
                 <Button key={ev} variant="secondary" size="sm" onClick={() => doPunch(ev)} disabled={!empId}>{label}</Button>
@@ -124,23 +152,43 @@ function ProductividadTab({ companyId, employees, canEdit }: { companyId: string
         </CardBody>
       </Card>
 
-      <Card>
-        <CardHeader><h3 className="font-semibold text-gray-900 dark:text-white">Fichajes de hoy</h3></CardHeader>
-        <CardBody>
-          {entries.length === 0 ? (
-            <p className="text-sm text-gray-500">Sin fichajes hoy para este empleado.</p>
-          ) : (
-            <div className="space-y-1.5">
-              {entries.map((e) => (
-                <div key={e.id} className="flex justify-between text-sm border-b border-gray-100 dark:border-ink-border py-1.5 last:border-0">
-                  <span className="capitalize">{e.event.replace('_', ' ')}</span>
-                  <span className="font-mono text-gray-500">{new Date(e.at).toLocaleTimeString('es-CO')}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardBody>
-      </Card>
+      {range === 'dia' ? (
+        <Card>
+          <CardHeader><h3 className="font-semibold text-gray-900 dark:text-white">Fichajes del día</h3></CardHeader>
+          <CardBody>
+            {entries.length === 0 ? (
+              <p className="text-sm text-gray-500">Sin fichajes para este día.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {entries.map((e) => (
+                  <div key={e.id} className="flex justify-between text-sm border-b border-gray-100 dark:border-ink-border py-1.5 last:border-0">
+                    <span className="capitalize">{e.event.replace('_', ' ')}</span>
+                    <span className="font-mono text-gray-500">{new Date(e.at).toLocaleTimeString('es-CO')}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardBody>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader><h3 className="font-semibold text-gray-900 dark:text-white">Horas por día del mes</h3></CardHeader>
+          <CardBody>
+            {perDay.length === 0 ? (
+              <p className="text-sm text-gray-500">Sin fichajes este mes para este empleado.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {perDay.map((d) => (
+                  <div key={d.day} className="flex justify-between text-sm border-b border-gray-100 dark:border-ink-border py-1.5 last:border-0">
+                    <span>{new Date(d.day + 'T00:00:00').toLocaleDateString('es-CO', { weekday: 'short', day: '2-digit', month: 'short' })}</span>
+                    <span className="font-mono text-gray-700 dark:text-gray-300">{d.hours.toFixed(2)} h</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardBody>
+        </Card>
+      )}
     </div>
   );
 }
