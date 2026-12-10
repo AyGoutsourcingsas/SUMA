@@ -20,13 +20,37 @@ export default function ResetPassword() {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
 
-  // Supabase emite un evento PASSWORD_RECOVERY al abrir el enlace del correo.
+  // El enlace del correo trae el token. Supabase puede entregarlo de dos formas:
+  //  - Hash: #access_token=...&type=recovery  (flujo implícito)
+  //  - Query: ?code=...                        (flujo PKCE)
+  // Habilitamos el formulario si: ya hay sesión, llega el evento PASSWORD_RECOVERY,
+  // o detectamos el token en la URL (aunque el evento se pierda por timing).
   useEffect(() => {
+    const hash = window.location.hash || '';
+    const search = window.location.search || '';
+    const looksLikeRecovery =
+      hash.includes('type=recovery') ||
+      hash.includes('access_token=') ||
+      search.includes('code=');
+    if (looksLikeRecovery) setReady(true);
+
+    // Si vino un ?code=... (PKCE), canjearlo por sesión explícitamente.
+    const params = new URLSearchParams(search);
+    const code = params.get('code');
+    if (code) {
+      supabase.auth.exchangeCodeForSession(code)
+        .then(() => setReady(true))
+        .catch(() => { /* el listener/hash cubren el resto */ });
+    }
+
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) setReady(true);
     });
+
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') setReady(true);
+      if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+        setReady(true);
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
