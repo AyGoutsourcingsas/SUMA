@@ -47,10 +47,10 @@ export default function Home() {
             <Zap className="w-4 h-4" />
             Plataforma SaaS empresarial modular
           </div>
-          <h1 className="font-heading text-4xl md:text-6xl font-extrabold leading-[1.05] tracking-tight mb-6">
-            Gestiona tu empresa<br />con <span className="text-white/90">SUMA</span>
+          <h1 className="font-heading text-4xl md:text-5xl font-extrabold leading-[1.1] tracking-tight mb-6">
+            Gestiona tu empresa con <span className="text-white/85">SUMA</span>
           </h1>
-          <p className="text-lg md:text-xl text-white/80 mb-8 max-w-2xl mx-auto">
+          <p className="text-base md:text-lg text-white/75 mb-8 max-w-2xl mx-auto leading-relaxed">
             Todo en un solo lugar: Tareas, Productividad, Nómina, RRHH, Costos e Inventario y Ventas.
             Contrata solo lo que necesitas, desde <strong className="text-white">{formatCOP(69000)}/mes</strong> por módulo.
           </p>
