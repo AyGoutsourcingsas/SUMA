@@ -1,0 +1,108 @@
+# SUMA — Pendientes y hoja de ruta
+
+Lista viva de ajustes, bugs y mejoras detectados en las pruebas. Se trabaja por
+**tandas pequeñas** (PRs cortos que el usuario revisa y mergea), de lo más
+crítico a lo más elaborado. Marcar `[x]` al completar.
+
+---
+
+## 🔴 TANDA 1 — Bugs que rompen (rápidos, alto impacto)
+
+- [ ] **Ventas falla al guardar** con `invalid input syntax for type uuid: ""`.
+  Causa: `VentasModule` usa `state.company?.id` directo (cae a `''`); debe usar
+  `useActiveCompanyId()` como los demás módulos. (`src/pages/portal/modules/VentasModule.tsx`)
+- [ ] **Tema claro borra texto/iconos.** Clases `text-white` / `dark:text-...`
+  sin color base claro. Barrido de componentes y fix de contraste.
+- [ ] **Campana 🔔 no hace nada** y **menú de usuario no despliega** (solo muestra
+  nombre y cargo). Implementar o retirar hasta tener contenido. (`src/components/layout/index.tsx`)
+- [ ] **Tareas: no aparece nadie para asignar.** El selector "Responsable" lee de
+  `company_users` (usuarios con login), no de `employees` (colaboradores de RRHH).
+  Decidido: poder asignar a empleados de RRHH. (`TareasModule.tsx` + `tareas.ts`)
+
+## 🎨 TANDA 1b — Rediseño de la página pública (landing)
+
+- [ ] Colores actuales no gustan: se quiere algo **más profesional, minimalista**.
+- [ ] Las letras se ven "estiradas hacia los lados" (revisar `letter-spacing` /
+  fuente display con `tracking` ancho; probablemente la tipografía heading).
+- [ ] Revisar paleta, tipografía y espaciados de la landing (Home + layout público).
+
+## 🟠 TANDA 2 — Consola SUMA (superadmin)
+
+- [ ] **Eliminar empresa** (no existe función ni botón).
+- [ ] **Editar usuario**: resetear contraseña, bloquear/activar, cambiar rol
+  (hoy solo se puede crear). Útil ante renuncias, bloqueos, olvido de clave.
+- [ ] **Resumen 360 → botones que abren listas** (no solo números): módulos
+  activos, usuarios, solicitudes RRHH, cobros. Ver detalle como lista, no resumen.
+- [ ] **Último cobro → historial de cobros** con fechas de suscripción.
+- [ ] **Módulos duplicados**: la lista muestra entradas repetidas/solapadas
+  (Costos x2, Nómina x3, RRHH x3…). Causa: catálogo BD (7 ids) vs `MODULES_CONFIG`
+  del front (5 ids, `name`≠`fullName`). Alinear catálogos.
+- [ ] **Separar `/ops` del portal de empresa** (arquitectura). Hoy el enlace a la
+  consola está dentro del menú de la app; debe ser un acceso aparte solo del
+  superadmin. (El usuario lo pidió: "¿no es mejor dejar el enlace de ops aparte?")
+- [ ] **Cobros debe salir también en la consola para el admin** con botones:
+  ejecutar pago, modificar método de pago, cancelar suscripción.
+- [ ] Botones de solicitudes pendientes, recaudación, quién ha pagado, pagos
+  pendientes. (No se pudo crear una solicitud aún para probarlo.)
+
+## 🟡 TANDA 3 — RRHH: "Novedades" (reemplaza "Incapacidades")
+
+- [ ] Renombrar **"Incapacidades" → "Novedades"**; botón **"Subir novedad"**.
+- [ ] Ampliar tipos según **ley colombiana vigente** (investigar y parametrizar):
+  incapacidad enfermedad general, incapacidad laboral (ARL), licencia de
+  maternidad, licencia de paternidad, licencia de luto, licencia no remunerada,
+  licencia remunerada, calamidad doméstica, etc.
+- [ ] **Cálculo automático de días** entre fecha inicio y fecha fin.
+- [ ] **Días legales por tipo** (ej. paternidad ≈ 14 días, maternidad ≈ 18 semanas):
+  autocompletar/validar según la ley. **Dejar editable por el superadmin** (parámetros).
+- [ ] **Subir PDF de soporte** (certificados). Falta campo de archivo en el schema
+  y storage.
+
+## 🟢 TANDA 4 — Nómina, Empleados, Cobros, Ventas (mejoras)
+
+- [ ] **Código de empleado automático**: EMP-001, EMP-002… autogenerado (hoy es
+  campo manual).
+- [ ] **Filtros por día / mes** en estados de trabajo (fichaje de Productividad).
+- [ ] **Explicar "liquidar nómina"** en la UI (qué hace el botón).
+- [ ] **Ventas por código** (no por nombre; alinear con Costos e Inventario) y
+  **subir ventas por foto** (para quien tenga otro sistema de ventas).
+- [ ] Quitar/ajustar placeholder "Pokewax" en Ventas (es solo placeholder, pero
+  confunde).
+- [ ] **Correo Resend**: configurar `RESEND_API_KEY` en Netlify (lo hace el
+  usuario). Verificar dominio al comprar dominio propio. Mejorar el mensaje de
+  error para mostrar la causa real de Resend.
+
+## 🧪 TANDA 5 — Probar módulos con distintos perfiles
+
+- [ ] Ver Inventario, Costos, Ventas y demás **como admin de Melté** y como
+  **visualizador/empleado**, no solo como superadmin, para validar permisos y UX.
+- [ ] Opción: "ver como…" en la consola, o crear usuario admin de prueba de Melté.
+
+---
+
+## 📌 BACKLOG a futuro (no ahora — anotado para no olvidar)
+
+Objetivo general: hacer **más visible y fácil** la administración de empresas
+(remates, restaurantes, pinturerías, tiendas de ropa, etc.).
+
+### Branding y contenido legal (transparencia)
+- [ ] Páginas legales completas: **política de cookies, política de tratamiento de
+  datos (habeas data / Ley 1581), términos y condiciones, política de contratos**.
+- [ ] Sello/alineación con **ISO, normas y calidad** donde aplique.
+- [ ] Contáctanos y servicio al cliente bien presentados.
+
+### Blog + SEO
+- [ ] **Blog** enlazado a la web (página unida) para SEO y para que las IA puedan
+  citar contenido de SUMA. Temas: cómo se hace un proceso de nómina, qué se tiene
+  en cuenta en una incapacidad, cuántos días de licencia hay, etc.
+
+### Capacitación
+- [ ] Sección de **capacitación** con videos explicando cada módulo.
+
+### Bot de soporte
+- [ ] **Chatbot** con conocimiento de toda la plataforma; que responda dudas y
+  **escale a soporte humano** cuando no identifique el error o la pregunta.
+
+### Moodia — IA para tareas
+- [ ] Integrar el servicio de IA **Moodia** para las tareas (según lo explicado
+  antes). Mantenerlo en el radar.
