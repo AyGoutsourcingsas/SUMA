@@ -9,6 +9,9 @@ export const BRAND = {
   email: 'hola@sumaplataforma.co',
   phone: '+57 (1) 000-0000',
   website: 'https://sumaplataforma.co',
+  // URL de la app (portal de clientes). Por ahora el despliegue en Netlify.
+  // Cuando haya dominio propio, cambiar aquí.
+  appUrl: 'https://suma-saas.netlify.app/',
   colors: {
     primary: '#4f56e5',
     primaryDark: '#3538a3',
