@@ -48,7 +48,7 @@ export function computeWorkedHours(entries: TimeEntry[]): number {
   return Math.max(0, ms / 3_600_000);
 }
 
-// ── Incapacidades ──
+// ── Novedades (antes "incapacidades"): incapacidad, licencias, luto… ──
 export type IncapacityStatus = 'pendiente' | 'aprobada' | 'rechazada';
 
 export interface Incapacity {
@@ -61,6 +61,66 @@ export interface Incapacity {
   days: number;
   status: IncapacityStatus;
   note: string | null;
+  file_url: string | null;
+  day_basis?: string | null;
+}
+
+/** Catálogo de tipos de novedad (de la ley, editable por el superadmin). */
+export interface NovedadParam {
+  kind: string;
+  label: string;
+  default_days: number | null;
+  day_basis: 'calendario' | 'habiles';
+  paid_by: string;
+  requires_file: boolean;
+  sort_order: number;
+}
+
+/** Tipos de novedad vigentes para la empresa/año (empresa > global). */
+export async function fetchNovedadParams(companyId: string, year: number): Promise<NovedadParam[]> {
+  const { data, error } = await supabase.rpc('novedad_params_effective', { p_company: companyId, p_year: year });
+  if (error) throw error;
+  return ((data ?? []) as NovedadParam[]).sort((a, b) => a.sort_order - b.sort_order);
+}
+
+/** Días calendario entre dos fechas (ambas inclusive). */
+export function calendarDays(from: string, to: string): number {
+  if (!from || !to) return 0;
+  const a = new Date(from); const b = new Date(to);
+  const ms = b.getTime() - a.getTime();
+  return ms < 0 ? 0 : Math.round(ms / 86_400_000) + 1;
+}
+
+/** Días hábiles (lun–vie) entre dos fechas, ambas inclusive. */
+export function businessDays(from: string, to: string): number {
+  if (!from || !to) return 0;
+  let count = 0;
+  const d = new Date(from); const end = new Date(to);
+  while (d <= end) {
+    const dow = d.getDay(); // 0=dom, 6=sab
+    if (dow !== 0 && dow !== 6) count++;
+    d.setDate(d.getDate() + 1);
+  }
+  return count;
+}
+
+/** Fecha fin sugerida sumando N días (calendario o hábiles) a una fecha inicio. */
+export function addDays(from: string, days: number, basis: 'calendario' | 'habiles'): string {
+  if (!from || !days) return '';
+  const d = new Date(from);
+  if (basis === 'calendario') {
+    d.setDate(d.getDate() + (days - 1)); // inclusive
+    return d.toISOString().slice(0, 10);
+  }
+  // hábiles: avanzar contando solo lun–vie
+  let remaining = days;
+  // el primer día cuenta si es hábil
+  while (remaining > 1) {
+    d.setDate(d.getDate() + 1);
+    const dow = d.getDay();
+    if (dow !== 0 && dow !== 6) remaining--;
+  }
+  return d.toISOString().slice(0, 10);
 }
 
 export async function fetchIncapacities(): Promise<Incapacity[]> {
@@ -73,7 +133,8 @@ export async function fetchIncapacities(): Promise<Incapacity[]> {
 }
 
 export async function createIncapacity(companyId: string, input: {
-  employee_id: string; kind: string; date_from: string; date_to: string; note?: string | null;
+  employee_id: string; kind: string; date_from: string; date_to: string;
+  note?: string | null; file_url?: string | null; day_basis?: string | null;
 }): Promise<void> {
   const { error } = await supabase.from('incapacities').insert({ company_id: companyId, ...input });
   if (error) throw error;
@@ -82,6 +143,26 @@ export async function createIncapacity(companyId: string, input: {
 export async function setIncapacityStatus(id: string, status: IncapacityStatus): Promise<void> {
   const { error } = await supabase.from('incapacities').update({ status }).eq('id', id);
   if (error) throw error;
+}
+
+/**
+ * Sube el soporte (PDF/imagen) de una novedad al bucket 'novedades'.
+ * El path empieza por el company_id (lo exige la policy de Storage).
+ * Devuelve el path guardado (file_url).
+ */
+export async function uploadNovedadFile(companyId: string, file: File): Promise<string> {
+  const ext = file.name.split('.').pop() || 'pdf';
+  const path = `${companyId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from('novedades').upload(path, file, { upsert: false });
+  if (error) throw error;
+  return path;
+}
+
+/** URL firmada temporal para ver/descargar un soporte. */
+export async function signedNovedadUrl(path: string): Promise<string | null> {
+  const { data, error } = await supabase.storage.from('novedades').createSignedUrl(path, 60 * 10);
+  if (error) return null;
+  return data?.signedUrl ?? null;
 }
 
 // ── Parámetros de ley por año ──
