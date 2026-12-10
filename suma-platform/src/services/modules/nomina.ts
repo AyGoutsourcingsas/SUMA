@@ -121,7 +121,9 @@ export async function savePayrollParams(companyId: string, year: number, values:
 // ── Liquidación y recibos ──
 export interface Payslip {
   id: string;
+  employee_id: string;
   employee_name: string;
+  employee_email?: string | null;
   worked_days: number;
   incap_days: number;
   devengado: Record<string, number>;
@@ -155,7 +157,17 @@ export async function fetchPayrollRuns(): Promise<PayrollRun[]> {
 }
 
 export async function fetchPayslips(runId: string): Promise<Payslip[]> {
-  const { data, error } = await supabase.from('payslips').select('*').eq('run_id', runId).order('employee_name');
+  const { data, error } = await supabase
+    .from('payslips')
+    .select('*, employees:employee_id(email)')
+    .eq('run_id', runId)
+    .order('employee_name');
   if (error) throw error;
-  return (data ?? []) as Payslip[];
+  return (data ?? []).map((p: any) => ({ ...p, employee_email: p.employees?.email ?? null })) as Payslip[];
+}
+
+/** Marca un recibo como enviado (guarda la fecha). */
+export async function markPayslipSent(id: string): Promise<void> {
+  const { error } = await supabase.from('payslips').update({ sent_at: new Date().toISOString() }).eq('id', id);
+  if (error) throw error;
 }
