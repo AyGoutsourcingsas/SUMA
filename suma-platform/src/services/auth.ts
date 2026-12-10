@@ -93,7 +93,13 @@ export async function getCompanyModules(): Promise<CompanyModule[]> {
 
 export async function resetPassword(email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${window.location.origin}/portal/reset-password`,
+    redirectTo: `${window.location.origin}/recuperar-clave`,
   });
+  if (error) throw error;
+}
+
+/** Fija la nueva contraseña (el usuario llega aquí desde el enlace del correo). */
+export async function updatePassword(newPassword: string) {
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
   if (error) throw error;
 }

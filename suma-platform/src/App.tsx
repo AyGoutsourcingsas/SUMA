@@ -18,6 +18,7 @@ import Pricing from '@/pages/public/Pricing';
 import About from '@/pages/public/About';
 import Contact from '@/pages/public/Contact';
 import Login from '@/pages/public/Login';
+import ResetPassword from '@/pages/public/ResetPassword';
 import Checkout from '@/pages/public/Checkout';
 import CheckoutSuccess from '@/pages/public/CheckoutSuccess';
 
@@ -183,6 +184,9 @@ export default function App() {
           <Route path="/checkout/exito" element={<CheckoutSuccess />} />
           <Route path="/login" element={<Login />} />
         </Route>
+
+        {/* Restablecer contraseña (pantalla completa, fuera del layout público) */}
+        <Route path="/recuperar-clave" element={<ResetPassword />} />
 
         {/* ─── Portal (autenticado) ─── */}
         <Route
