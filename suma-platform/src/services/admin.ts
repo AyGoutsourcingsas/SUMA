@@ -154,3 +154,59 @@ export async function deleteCompany(companyId: string): Promise<void> {
   const { error } = await supabase.rpc('admin_delete_company', { p_company: companyId });
   if (error) throw error;
 }
+
+// ─────────────────────────────────────────
+// Detalle para el resumen 360 (listas, no solo números)
+// ─────────────────────────────────────────
+
+export interface CompanyBilling {
+  id: string;
+  period: string;
+  total: number;
+  status: string;
+  due_date: string | null;
+  paid_at: string | null;
+}
+
+/** Marca un cobro con un estado (superadmin): pagado/por_cobrar/vencido/anulado. */
+export async function setBillingStatusAdmin(
+  id: string, status: 'por_cobrar' | 'pagado' | 'vencido' | 'anulado',
+): Promise<void> {
+  const patch: Record<string, unknown> = { status };
+  if (status === 'pagado') patch.paid_at = new Date().toISOString();
+  const { error } = await supabase.from('billings').update(patch).eq('id', id);
+  if (error) throw error;
+}
+
+/** Historial de cobros de una empresa (más reciente primero). */
+export async function fetchCompanyBillings(companyId: string): Promise<CompanyBilling[]> {
+  const { data, error } = await supabase
+    .from('billings')
+    .select('id, period, total, status, due_date, paid_at')
+    .eq('company_id', companyId)
+    .order('period', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as CompanyBilling[];
+}
+
+export interface CompanyHrRequestLite {
+  id: string;
+  type: string;
+  status: string;
+  employee_name: string | null;
+  created_at: string;
+}
+
+/** Solicitudes de RRHH de una empresa (para el detalle del resumen). */
+export async function fetchCompanyHrRequests(companyId: string): Promise<CompanyHrRequestLite[]> {
+  const { data, error } = await supabase
+    .from('hr_requests')
+    .select('id, type, status, created_at, employees:employee_id(full_name)')
+    .eq('company_id', companyId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r: any) => ({
+    id: r.id, type: r.type, status: r.status,
+    employee_name: r.employees?.full_name ?? null, created_at: r.created_at,
+  })) as CompanyHrRequestLite[];
+}

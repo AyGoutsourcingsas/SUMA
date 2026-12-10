@@ -31,6 +31,32 @@ export async function fetchTimeEntries(employeeId: string, day?: string): Promis
   return (data ?? []) as TimeEntry[];
 }
 
+/** Fichajes de un empleado en un rango de días (para filtros por mes). */
+export async function fetchTimeEntriesRange(employeeId: string, fromDay: string, toDay: string): Promise<TimeEntry[]> {
+  const { data, error } = await supabase
+    .from('time_entries')
+    .select('*')
+    .eq('employee_id', employeeId)
+    .gte('day', fromDay)
+    .lte('day', toDay)
+    .order('at');
+  if (error) throw error;
+  return (data ?? []) as TimeEntry[];
+}
+
+/** Agrupa fichajes por día y calcula horas trabajadas de cada día. */
+export function hoursByDay(entries: TimeEntry[]): { day: string; hours: number; events: number }[] {
+  const byDay = new Map<string, TimeEntry[]>();
+  for (const e of entries) {
+    const arr = byDay.get(e.day) ?? [];
+    arr.push(e);
+    byDay.set(e.day, arr);
+  }
+  return [...byDay.entries()]
+    .map(([day, es]) => ({ day, hours: computeWorkedHours(es), events: es.length }))
+    .sort((a, b) => (a.day < b.day ? 1 : -1));
+}
+
 /** Calcula horas trabajadas de un día a partir de los fichajes (entrada→salida menos pausas). */
 export function computeWorkedHours(entries: TimeEntry[]): number {
   const t = (e?: TimeEntry) => (e ? new Date(e.at).getTime() : 0);
