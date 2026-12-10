@@ -36,6 +36,7 @@ import CostosInventarioWorkspace from '@/pages/portal/modules/CostosInventarioWo
 
 // Ops
 import OpsConsole from '@/pages/ops/OpsConsole';
+import AdminPanel from '@/pages/ops/AdminPanel';
 
 // Guard de ruta privada
 function PrivateRoute({ children }: { children: React.ReactNode }) {
@@ -207,9 +208,18 @@ export default function App() {
           <Route path="modulos/ventas/*" element={<VentasModule />} />
         </Route>
 
-        {/* ─── Consola interna Ops ─── */}
+        {/* ─── Consola SUMA (superadmin) ─── */}
         <Route
           path="/ops"
+          element={
+            <OpsRoute>
+              <AdminPanel />
+            </OpsRoute>
+          }
+        />
+        {/* Solicitudes de contratación (alta de clientes) */}
+        <Route
+          path="/ops/solicitudes"
           element={
             <OpsRoute>
               <OpsConsole />
