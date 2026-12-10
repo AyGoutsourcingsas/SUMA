@@ -8,6 +8,7 @@ import {
   Package, Plus, Search, RefreshCw, FolderPlus, Folder, X,
   ShoppingCart, SlidersHorizontal, ListFilter, Boxes, Building2,
   AlertTriangle, Save, FileText, History, Download, Settings2, Users, Upload,
+  Edit2, Trash2,
 } from 'lucide-react';
 import {
   Button, Card, Field, SelectField, Modal, Badge, EmptyState, Alert, Spinner, StatCard,
@@ -16,11 +17,11 @@ import { useActiveCompanyId, useCanEdit, useIsSuperAdmin } from '@/store/AppStor
 import { formatCOP } from '@/config/brand';
 import {
   fetchUnits, fetchGroups, createGroup, deleteGroup, fetchSuppliers, createSupplier,
-  fetchLocations, createLocation, fetchMaterials, createMaterial,
+  fetchLocations, createLocation, updateLocation, deactivateLocation, fetchMaterials, createMaterial,
   fetchStockSummary, createPurchase, createAdjustment, fetchMovements,
   fetchCostPolicy, setCostPolicy, setMaterialCostOverrides, fetchCostHistory,
   COST_POLICY_LABEL,
-  type StockRow, type StockStatus, type Location, type InventoryMovement, type MovementType,
+  type StockRow, type StockStatus, type Location, type LocationInput, type InventoryMovement, type MovementType,
   type CostPolicy, type CostHistoryRow,
 } from '@/services/modules/inventario';
 import { downloadAsExcel } from '@/lib/excelExport';
@@ -28,7 +29,7 @@ import { ProveedoresDashboard } from './ProveedoresDashboard';
 import { ExcelImporterModal } from '@/components/costos/ExcelImporterModal';
 import type { ItemGroup, Supplier, Unit, Material } from '@/types/domain';
 
-type Tab = 'stock' | 'movimientos' | 'costos' | 'proveedores';
+type Tab = 'stock' | 'movimientos' | 'costos' | 'sedes' | 'proveedores';
 
 const STATUS_BADGE: Record<StockStatus, 'green' | 'yellow' | 'red'> = {
   OK: 'green', REPONER: 'yellow', AGOTADO: 'red',
@@ -196,11 +197,20 @@ export default function InventariosModule() {
         <TabButton active={tab === 'stock'} onClick={() => setTab('stock')} icon={<Boxes className="w-4 h-4" />} label="Stock" />
         <TabButton active={tab === 'movimientos'} onClick={() => setTab('movimientos')} icon={<ListFilter className="w-4 h-4" />} label="Movimientos (kárdex)" />
         <TabButton active={tab === 'costos'} onClick={() => setTab('costos')} icon={<Settings2 className="w-4 h-4" />} label="Costos & política" />
+        <TabButton active={tab === 'sedes'} onClick={() => setTab('sedes')} icon={<Building2 className="w-4 h-4" />} label="Sedes" />
         <TabButton active={tab === 'proveedores'} onClick={() => setTab('proveedores')} icon={<Users className="w-4 h-4" />} label="Proveedores" />
       </div>
 
       {tab === 'proveedores' ? (
         <ProveedoresDashboard />
+      ) : tab === 'sedes' ? (
+        <SedesPanel
+          companyId={companyId}
+          locations={locations}
+          companyPolicy={costPolicy}
+          canEdit={canEdit}
+          onChanged={async () => setLocations(await fetchLocations())}
+        />
       ) : tab === 'costos' ? (
         <CostPolicyPanel
           policy={costPolicy}
@@ -808,6 +818,156 @@ function CostPolicyPanel({
               </table>
             </div>
           )}
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+// ============================================================
+// SedesPanel — gestión de sedes/bodegas con política de costeo
+// Cada sede puede heredar la política de la empresa o fijar la suya.
+// ============================================================
+function SedesPanel({
+  companyId, locations, companyPolicy, canEdit, onChanged,
+}: {
+  companyId: string;
+  locations: Location[];
+  companyPolicy: CostPolicy;
+  canEdit: boolean;
+  onChanged: () => void | Promise<void>;
+}) {
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<Location | null>(null);
+  const [form, setForm] = useState<LocationInput>({ name: '', code: '', address: '', is_default: false, cost_policy: null });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm({ name: '', code: '', address: '', is_default: false, cost_policy: null });
+    setError(null);
+    setShowForm(true);
+  };
+  const openEdit = (l: Location) => {
+    setEditing(l);
+    setForm({ name: l.name, code: l.code ?? '', address: l.address ?? '', is_default: l.is_default, cost_policy: l.cost_policy ?? null });
+    setError(null);
+    setShowForm(true);
+  };
+
+  const save = async () => {
+    if (!form.name.trim()) { setError('Escribe un nombre para la sede.'); return; }
+    if (!companyId) { setError('Selecciona una empresa activa en la barra superior.'); return; }
+    setSaving(true); setError(null);
+    try {
+      if (editing) await updateLocation(companyId, editing.id, form);
+      else await createLocation(companyId, form);
+      setShowForm(false);
+      await onChanged();
+    } catch (e) {
+      setError((e as Error).message || 'No se pudo guardar la sede.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deactivate = async (l: Location) => {
+    if (l.is_default) { setError('No puedes desactivar la sede predeterminada. Marca otra como predeterminada primero.'); return; }
+    try {
+      await deactivateLocation(l.id);
+      await onChanged();
+    } catch (e) {
+      setError((e as Error).message || 'No se pudo desactivar la sede.');
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="font-semibold text-gray-900 dark:text-white">Sedes y bodegas</h3>
+          <p className="text-xs text-gray-500">
+            Cada sede puede usar su propia política de costeo o heredar la de la empresa
+            (<span className="font-medium">{COST_POLICY_LABEL[companyPolicy]}</span>).
+          </p>
+        </div>
+        {canEdit && <Button size="sm" onClick={openCreate} leftIcon={<Plus className="w-4 h-4" />}>Nueva sede</Button>}
+      </div>
+
+      {error && <Alert type="error">{error}</Alert>}
+
+      <Card>
+        <div className="overflow-x-auto">
+          <table className="suma-table">
+            <thead>
+              <tr>
+                <th>Nombre</th><th>Código</th><th>Dirección</th><th>Política de costeo</th><th>Predeterminada</th><th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {locations.length === 0 ? (
+                <tr><td colSpan={6} className="text-center text-sm text-gray-500 py-6">Aún no hay sedes. Crea la primera.</td></tr>
+              ) : locations.map((l) => (
+                <tr key={l.id}>
+                  <td className="font-semibold text-gray-900 dark:text-white">{l.name}</td>
+                  <td className="font-mono text-xs text-gray-500">{l.code || '—'}</td>
+                  <td className="text-sm text-gray-500">{l.address || '—'}</td>
+                  <td className="text-sm">
+                    {l.cost_policy
+                      ? <Badge variant="blue">{COST_POLICY_LABEL[l.cost_policy]}</Badge>
+                      : <span className="text-gray-400 text-xs">Hereda ({COST_POLICY_LABEL[companyPolicy]})</span>}
+                  </td>
+                  <td>{l.is_default ? <Badge variant="green">Sí</Badge> : <span className="text-gray-300">—</span>}</td>
+                  <td>
+                    {canEdit && (
+                      <div className="flex items-center gap-1">
+                        <button onClick={() => openEdit(l)} className="p-1.5 text-gray-400 hover:text-suma-600 rounded" title="Editar"><Edit2 className="w-4 h-4" /></button>
+                        {!l.is_default && (
+                          <button onClick={() => deactivate(l)} className="p-1.5 text-gray-400 hover:text-red-600 rounded" title="Desactivar"><Trash2 className="w-4 h-4" /></button>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Modal isOpen={showForm} onClose={() => setShowForm(false)} title={editing ? 'Editar sede' : 'Nueva sede'} size="md">
+        <div className="p-6 space-y-4">
+          {error && <Alert type="error">{error}</Alert>}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2">
+              <Field label="Nombre de la sede *" required value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Ej. Sede Principal, Bodega Norte" />
+            </div>
+            <Field label="Código" value={form.code ?? ''} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} placeholder="SEDE-01" />
+            <Field label="Dirección" value={form.address ?? ''} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} placeholder="Opcional" />
+          </div>
+
+          <SelectField
+            label="Política de costeo de esta sede"
+            value={form.cost_policy ?? ''}
+            onChange={(e) => setForm((f) => ({ ...f, cost_policy: (e.target.value || null) as CostPolicy | null }))}
+            hint="Vacío = hereda la política de la empresa"
+          >
+            <option value="">Heredar de la empresa ({COST_POLICY_LABEL[companyPolicy]})</option>
+            {(Object.keys(COST_POLICY_LABEL) as CostPolicy[]).map((p) => (
+              <option key={p} value={p}>{COST_POLICY_LABEL[p]}</option>
+            ))}
+          </SelectField>
+
+          <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+            <input type="checkbox" checked={form.is_default ?? false} onChange={(e) => setForm((f) => ({ ...f, is_default: e.target.checked }))} />
+            Marcar como sede predeterminada
+          </label>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setShowForm(false)}>Cancelar</Button>
+            <Button onClick={save} loading={saving} leftIcon={<Save className="w-4 h-4" />}>{editing ? 'Guardar cambios' : 'Crear sede'}</Button>
+          </div>
         </div>
       </Modal>
     </div>
