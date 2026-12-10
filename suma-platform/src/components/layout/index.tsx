@@ -2,7 +2,7 @@
 // SUMA Platform — Layout público
 // ============================================================
 import { Outlet, Link, useLocation } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Menu, X, Moon, Sun } from 'lucide-react';
 import { Logo, Button } from '@/components/ui';
 import { useAppStore } from '@/store/AppStore';
@@ -176,7 +176,7 @@ export function PublicLayout() {
 import {
   LayoutDashboard, Users, CheckSquare, ListChecks, Wallet,
   Calculator, TrendingUp, Settings, ShieldCheck, Building,
-  LogOut, Bell, Building2, CreditCard, Inbox,
+  LogOut, Bell, Building2, CreditCard, Inbox, ChevronDown, User as UserIcon,
 } from 'lucide-react';
 import { useAppStore as _useAppStore, useIsSuperAdmin, useCanManageCompany, useRoleLabel } from '@/store/AppStore';
 import { signOut, listCompanies } from '@/services/auth';
@@ -394,26 +394,15 @@ export function PortalLayout() {
             {state.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
 
-          <button className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors relative">
-            <Bell className="w-4 h-4" />
-          </button>
+          <NotificationsMenu />
 
           {state.user && (
-            <div className="flex items-center gap-2 pl-3 border-l border-gray-200 dark:border-ink-border">
-              <div className="w-8 h-8 rounded-full bg-suma-600 flex items-center justify-center">
-                <span className="text-white text-sm font-semibold">
-                  {state.user.name?.charAt(0).toUpperCase()}
-                </span>
-              </div>
-              <div className="hidden md:block">
-                <p className="text-sm font-semibold text-gray-900 dark:text-white leading-tight">
-                  {state.user.name}
-                </p>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  {roleLabel}
-                </p>
-              </div>
-            </div>
+            <UserMenu
+              name={state.user.name}
+              roleLabel={roleLabel}
+              onSignOut={handleSignOut}
+              onNavigate={navigate}
+            />
           )}
         </header>
 
@@ -422,6 +411,107 @@ export function PortalLayout() {
           <Outlet />
         </main>
       </div>
+    </div>
+  );
+}
+
+// Cierra un menú al hacer clic fuera o presionar Escape.
+function useClickOutside(onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+  return ref;
+}
+
+// Campana de notificaciones. Hoy no hay feed de notificaciones real, así que
+// muestra un panel vacío con un mensaje claro (antes el botón no hacía nada).
+function NotificationsMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useClickOutside(() => setOpen(false));
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-white transition-colors relative"
+        title="Notificaciones"
+      >
+        <Bell className="w-4 h-4" />
+      </button>
+      {open && (
+        <div className="absolute right-0 mt-2 w-72 bg-white dark:bg-ink-800 border border-gray-200 dark:border-ink-border rounded-xl shadow-pop z-50 overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-100 dark:border-ink-border">
+            <p className="text-sm font-semibold text-gray-900 dark:text-white">Notificaciones</p>
+          </div>
+          <div className="px-4 py-8 text-center">
+            <Bell className="w-8 h-8 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
+            <p className="text-sm text-gray-500 dark:text-gray-400">No tienes notificaciones por ahora.</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Menú del usuario. Antes solo mostraba nombre y cargo sin desplegar nada.
+// Ahora abre un menú con Configuración, Seguridad y Cerrar sesión.
+function UserMenu({
+  name, roleLabel, onSignOut, onNavigate,
+}: {
+  name: string;
+  roleLabel: string;
+  onSignOut: () => void;
+  onNavigate: (to: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useClickOutside(() => setOpen(false));
+  const go = (to: string) => { setOpen(false); onNavigate(to); };
+  return (
+    <div className="relative pl-3 border-l border-gray-200 dark:border-ink-border" ref={ref}>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+      >
+        <div className="w-8 h-8 rounded-full bg-suma-600 flex items-center justify-center">
+          <span className="text-white text-sm font-semibold">{name?.charAt(0).toUpperCase()}</span>
+        </div>
+        <div className="hidden md:block text-left">
+          <p className="text-sm font-semibold text-gray-900 dark:text-white leading-tight">{name}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{roleLabel}</p>
+        </div>
+        <ChevronDown className="w-4 h-4 text-gray-400 hidden md:block" />
+      </button>
+      {open && (
+        <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-ink-800 border border-gray-200 dark:border-ink-border rounded-xl shadow-pop z-50 overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-100 dark:border-ink-border md:hidden">
+            <p className="text-sm font-semibold text-gray-900 dark:text-white">{name}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">{roleLabel}</p>
+          </div>
+          <button onClick={() => go('/portal/configuracion')}
+            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+            <UserIcon className="w-4 h-4 text-gray-400" /> Configuración
+          </button>
+          <button onClick={() => go('/portal/seguridad')}
+            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+            <ShieldCheck className="w-4 h-4 text-gray-400" /> Seguridad
+          </button>
+          <div className="border-t border-gray-100 dark:border-ink-border">
+            <button onClick={() => { setOpen(false); onSignOut(); }}
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950 transition-colors">
+              <LogOut className="w-4 h-4" /> Cerrar sesión
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
