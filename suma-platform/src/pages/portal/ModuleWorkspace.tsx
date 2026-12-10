@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom';
 import CostosModule from './modules/CostosModule';
 import InventariosModule from './modules/InventariosModule';
 import VentasModule from './modules/VentasModule';
+import CostosInventarioWorkspace from './modules/CostosInventarioWorkspace';
 
 // Módulos stub (placeholder)
 function StubModule({ name }: { name: string }) {
@@ -57,6 +58,8 @@ export default function ModuleWorkspace() {
   if (!hasModule) return <ModuleNotFound />;
 
   switch (moduleId) {
+    case 'costos-inventario':
+      return <CostosInventarioWorkspace />;
     case 'costos':
       return <CostosModule />;
     case 'inventarios':
@@ -67,6 +70,12 @@ export default function ModuleWorkspace() {
       return <StubModule name="RRHH" />;
     case 'productividad':
       return <StubModule name="Productividad" />;
+    case 'tareas':
+      return <StubModule name="Tareas" />;
+    case 'nomina':
+      return <StubModule name="Nómina" />;
+    case 'cobros':
+      return <StubModule name="Cobros" />;
     default:
       return <ModuleNotFound />;
   }

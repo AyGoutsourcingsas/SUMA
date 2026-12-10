@@ -24,12 +24,14 @@ import CheckoutSuccess from '@/pages/public/CheckoutSuccess';
 // Portal
 import PortalHome from '@/pages/portal/PortalHome';
 import CompanySettings from '@/pages/portal/CompanySettings';
+import SecurityPage from '@/pages/portal/SecurityPage';
 import ModuleWorkspace from '@/pages/portal/ModuleWorkspace';
 
 // Módulos específicos
 import CostosModule from '@/pages/portal/modules/CostosModule';
 import InventariosModule from '@/pages/portal/modules/InventariosModule';
 import VentasModule from '@/pages/portal/modules/VentasModule';
+import CostosInventarioWorkspace from '@/pages/portal/modules/CostosInventarioWorkspace';
 
 // Ops
 import OpsConsole from '@/pages/ops/OpsConsole';
@@ -193,7 +195,9 @@ export default function App() {
         >
           <Route index element={<PortalHome />} />
           <Route path="configuracion" element={<CompanySettings />} />
+          <Route path="seguridad" element={<SecurityPage />} />
           <Route path="modulos/:moduleId" element={<ModuleWorkspace />} />
+          <Route path="modulos/costos-inventario/*" element={<CostosInventarioWorkspace />} />
           <Route path="modulos/costos/*" element={<CostosModule />} />
           <Route path="modulos/inventarios/*" element={<InventariosModule />} />
           <Route path="modulos/ventas/*" element={<VentasModule />} />
