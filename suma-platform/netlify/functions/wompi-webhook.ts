@@ -45,28 +45,31 @@ export const handler: Handler = async (event) => {
 
   const { event: eventType, data } = payload;
   const { reference, status } = data.transaction;
+  const txId = (data.transaction as any)?.id ? String((data.transaction as any).id) : null;
 
   if (eventType === 'transaction.updated') {
-    const paymentStatus =
-      status === 'APPROVED'
-        ? 'aprobado'
-        : status === 'DECLINED'
-        ? 'rechazado'
-        : 'pendiente';
+    // Referencia de COBRO de suscripción: 'billing_<id>' o 'autopay_<id>_<fecha>'.
+    const billingMatch = /^(?:billing|autopay)_([0-9a-f-]{36})/i.exec(reference ?? '');
+    if (billingMatch) {
+      const billingId = billingMatch[1];
+      if (status === 'APPROVED') {
+        await supabase.from('billings').update({
+          status: 'pagado', paid_at: new Date().toISOString(), wompi_transaction_id: txId,
+        }).eq('id', billingId);
+      } else if (status === 'DECLINED' || status === 'ERROR') {
+        await supabase.from('billings').update({ wompi_transaction_id: txId }).eq('id', billingId);
+      }
+      return { statusCode: 200, body: JSON.stringify({ received: true, kind: 'billing' }) };
+    }
 
-    const appStatus =
-      status === 'APPROVED' ? 'pago_recibido' : 'pago_pendiente';
+    // Referencia de SOLICITUD de alta (applications): comportamiento original.
+    const paymentStatus =
+      status === 'APPROVED' ? 'aprobado' : status === 'DECLINED' ? 'rechazado' : 'pendiente';
+    const appStatus = status === 'APPROVED' ? 'pago_recibido' : 'pago_pendiente';
 
     await supabase
       .from('applications')
-      .update({
-        payment_status: paymentStatus,
-        status: appStatus,
-        history: supabase.rpc('jsonb_append', {
-          arr: 'history',
-          val: { timestamp: new Date().toISOString(), event: `Wompi: ${status}` },
-        }),
-      })
+      .update({ payment_status: paymentStatus, status: appStatus })
       .eq('id', reference);
   }
 

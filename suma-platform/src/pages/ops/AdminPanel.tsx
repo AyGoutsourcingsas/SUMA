@@ -7,8 +7,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Building, Plus, RefreshCw, CheckCircle2, Power, Receipt, Inbox, Users as UsersIcon,
-  Zap, ShieldAlert, UserPlus, Trash2, Lock, Unlock, KeyRound, Settings2,
+  Zap, ShieldAlert, UserPlus, Trash2, Lock, Unlock, KeyRound, Settings2, CreditCard,
 } from 'lucide-react';
+import SubscriptionPanel from '@/pages/portal/SubscriptionPanel';
 import {
   Card, CardHeader, CardBody, Button, Badge, Alert, Spinner, Field, SelectField, Modal, EmptyState,
 } from '@/components/ui';
@@ -49,6 +50,7 @@ export default function AdminPanel() {
   // Modales de gestión
   const [showEditCompany, setShowEditCompany] = useState(false);
   const [showDeleteCompany, setShowDeleteCompany] = useState(false);
+  const [showSubscription, setShowSubscription] = useState(false);
   const [resetUser, setResetUser] = useState<AdminCompanyUser | null>(null);
   // Detalle del resumen 360 (abre lista al pulsar una tarjeta)
   const [detail, setDetail] = useState<null | 'modulos' | 'usuarios' | 'rrhh' | 'cobros'>(null);
@@ -245,12 +247,15 @@ export default function AdminPanel() {
                   <h2 className="text-xl font-heading font-bold text-gray-900 dark:text-white">{selected.name}</h2>
                   <p className="text-sm text-gray-500">NIT {selected.nit}{selected.city ? ` · ${selected.city}` : ''}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 flex-wrap">
                   <Button size="sm" variant="ghost" onClick={() => setShowEditCompany(true)} leftIcon={<Settings2 className="w-4 h-4" />}>
                     Editar
                   </Button>
                   <Button size="sm" variant="secondary" onClick={() => setShowUser(true)} leftIcon={<UserPlus className="w-4 h-4" />}>
                     Crear usuario
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setShowSubscription(true)} leftIcon={<CreditCard className="w-4 h-4" />}>
+                    Suscripción y cobros
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => setShowDeleteCompany(true)}
                     className="text-red-600 hover:bg-red-50 dark:hover:bg-red-950" leftIcon={<Trash2 className="w-4 h-4" />}>
@@ -430,6 +435,15 @@ export default function AdminPanel() {
           onClose={() => setResetUser(null)}
           onDone={() => { setResetUser(null); setInfo('Contraseña restablecida. Compártela con el usuario.'); }}
         />
+      )}
+
+      {/* Modal suscripción y cobros de la empresa (superadmin) */}
+      {showSubscription && selected && (
+        <Modal isOpen onClose={() => setShowSubscription(false)} title={`Suscripción y cobros · ${selected.name}`} size="lg">
+          <div className="p-6">
+            <SubscriptionPanel companyId={selected.id} email="" isSuperadmin />
+          </div>
+        </Modal>
       )}
 
       {/* Modal detalle del resumen 360 (lista) */}
