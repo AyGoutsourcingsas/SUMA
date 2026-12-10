@@ -56,12 +56,12 @@ export default function Home() {
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link to="/precios">
-              <Button size="lg" className="bg-white text-suma-700 hover:bg-white/90 shadow-pop">
+              <Button size="lg" variant="ghost" className="bg-white text-suma-700 hover:bg-white/90 shadow-pop">
                 Ver planes y precios <ArrowRight className="w-4 h-4" />
               </Button>
             </Link>
             <a href={BRAND.appUrl} target="_blank" rel="noopener noreferrer">
-              <Button size="lg" variant="ghost" className="text-white hover:bg-white/15 border border-white/30">
+              <Button size="lg" variant="ghost" className="bg-white/10 text-white hover:bg-white/20 border border-white/40">
                 <LogIn className="w-4 h-4" /> ¿Ya eres cliente? Ingresa
               </Button>
             </a>
@@ -146,10 +146,10 @@ export default function Home() {
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link to="/precios">
-              <Button size="lg" className="bg-white text-suma-700 hover:bg-white/90">Contratar ahora</Button>
+              <Button size="lg" variant="ghost" className="bg-white text-suma-700 hover:bg-white/90 shadow-pop">Contratar ahora</Button>
             </Link>
             <a href={BRAND.appUrl} target="_blank" rel="noopener noreferrer">
-              <Button size="lg" variant="ghost" className="text-white hover:bg-white/15 border border-white/30">
+              <Button size="lg" variant="ghost" className="bg-white/10 text-white hover:bg-white/20 border border-white/40">
                 <LogIn className="w-4 h-4" /> Ingresar a la plataforma
               </Button>
             </a>
