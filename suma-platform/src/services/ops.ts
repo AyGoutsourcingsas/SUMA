@@ -100,7 +100,13 @@ export interface OpsTask {
   id: string; title: string; detail: string | null; status: OpsTaskStatus;
   priority: PqrsPriority; due_date: string | null; source: string | null; created_at: string;
 }
+/** Genera tareas automáticas idempotentes (SMLV del año, cobros del mes). */
+export async function ensureAutoTasks(): Promise<void> {
+  await supabase.rpc('ensure_auto_tasks').then(() => undefined, () => undefined);
+}
+
 export async function fetchOpsTasks(): Promise<OpsTask[]> {
+  await ensureAutoTasks();   // crea las automáticas si faltan
   const { data, error } = await supabase.from('ops_tasks').select('*').order('due_date', { nullsFirst: false });
   if (error) throw error;
   return (data ?? []) as OpsTask[];
