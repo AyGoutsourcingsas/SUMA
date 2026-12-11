@@ -189,6 +189,7 @@ export async function setBillingStatusAdmin(
 ): Promise<void> {
   const patch: Record<string, unknown> = { status };
   if (status === 'pagado') patch.paid_at = new Date().toISOString();
+  else patch.paid_at = null;   // al desmarcar/otro estado, limpia la fecha de pago
   const { error } = await supabase.from('billings').update(patch).eq('id', id);
   if (error) throw error;
 }

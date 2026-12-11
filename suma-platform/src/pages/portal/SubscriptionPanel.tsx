@@ -15,8 +15,8 @@ import { Card, CardHeader, CardBody, Button, Badge, Alert, Spinner, Field, Selec
 import { formatCOP } from '@/config/brand';
 import {
   fetchSubscription, setSubscriptionStatus, setGraceDays, fetchSubscriptionOverview,
-  createExtraCharge, fetchBillings, billingsToCSV,
-  type Subscription, type Billing, type SubscriptionOverview,
+  createExtraCharge, fetchBillings, billingsToCSV, ensureSubscription, fetchChargeConcepts,
+  type Subscription, type Billing, type SubscriptionOverview, type ChargeConcept,
 } from '@/services/modules/cobros';
 import { fetchInvoiceDetail, printInvoice, invoiceHtml } from '@/services/modules/factura';
 import { sendEmail } from '@/services/email';
@@ -36,19 +36,23 @@ export default function SubscriptionPanel({ companyId, companyName = '' }: {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [showExtra, setShowExtra] = useState(false);
+  const [graceInput, setGraceInput] = useState(5);
 
   const load = async () => {
     if (!companyId) { setLoading(false); return; }
     setLoading(true); setError(null);
     try {
+      // Garantiza que exista la suscripción (si la empresa se creó sin ella).
+      await ensureSubscription(companyId).catch(() => undefined);
       const [s, o, bs] = await Promise.all([
         fetchSubscription(companyId),
         fetchSubscriptionOverview(companyId).catch(() => null),
         fetchBillings(),
       ]);
       setSub(s); setOv(o);
+      setGraceInput(s?.dias_gracia ?? 5);
       setBillings(bs.filter((b) => b.company_id === companyId));
-    } catch (e: any) { setError(e?.message || 'No se pudo cargar la suscripción. ¿Aplicaste las migraciones 030 y 031?'); }
+    } catch (e: any) { setError(e?.message || 'No se pudo cargar la suscripción. ¿Aplicaste las migraciones 030-033?'); }
     finally { setLoading(false); }
   };
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [companyId]);
@@ -148,11 +152,17 @@ export default function SubscriptionPanel({ companyId, companyName = '' }: {
             <div className="rounded-lg border border-gray-200 dark:border-ink-border p-3">
               <p className="text-xs text-gray-400">Días de gracia</p>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <input type="number" min={0} defaultValue={sub?.dias_gracia ?? 5}
-                  onBlur={(e) => { const d = Math.max(0, Number(e.target.value)); if (d !== sub?.dias_gracia) saveGrace(d); }}
+                <input type="number" min={0} value={graceInput}
+                  onChange={(e) => setGraceInput(Number(e.target.value))}
                   className="w-16 px-2 py-1 rounded border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700" />
                 <span className="text-[11px] text-gray-400">días tras el corte → suspende</span>
               </div>
+              {graceInput !== (sub?.dias_gracia ?? 5) && (
+                <div className="flex gap-1.5 mt-2">
+                  <Button size="xs" onClick={() => saveGrace(graceInput)}>Guardar</Button>
+                  <Button size="xs" variant="ghost" onClick={() => setGraceInput(sub?.dias_gracia ?? 5)}>Cancelar</Button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -240,35 +250,69 @@ export default function SubscriptionPanel({ companyId, companyName = '' }: {
   );
 }
 
-// Generar una cuenta de cobro extra (afiliaciones RRHH, contratos, etc.)
+// Generar una cuenta de cobro extra. Elige un concepto (con precio base
+// editable en la consola), cantidad, y el valor = precio × cantidad.
 function ExtraChargeModal({ companyId, onClose, onDone }: {
   companyId: string; onClose: () => void; onDone: () => void;
 }) {
-  const [description, setDescription] = useState('');
-  const [amount, setAmount] = useState(0);
+  const [concepts, setConcepts] = useState<ChargeConcept[]>([]);
+  const [conceptId, setConceptId] = useState('');
+  const [customName, setCustomName] = useState('');
+  const [qty, setQty] = useState(1);
+  const [unitPrice, setUnitPrice] = useState(0);
   const [mode, setMode] = useState<'independiente' | 'sumar'>('independiente');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  useEffect(() => { fetchChargeConcepts().then(setConcepts).catch(() => setConcepts([])); }, []);
+
+  const selected = concepts.find((c) => c.id === conceptId);
+  const isOther = selected?.name?.toLowerCase().includes('otro');
+  const total = unitPrice * qty;
+
+  const onPickConcept = (id: string) => {
+    setConceptId(id);
+    const c = concepts.find((x) => x.id === id);
+    if (c) { setUnitPrice(c.unit_price); if (!c.name.toLowerCase().includes('otro')) setCustomName(''); }
+  };
+
   const save = async () => {
-    if (!description.trim()) { setErr('Describe el concepto del cobro.'); return; }
-    if (amount <= 0) { setErr('El valor debe ser mayor a 0.'); return; }
+    const name = isOther || !selected ? customName.trim() : selected.name;
+    if (!name) { setErr('Elige un concepto o escribe uno.'); return; }
+    if (qty <= 0) { setErr('La cantidad debe ser mayor a 0.'); return; }
+    if (total <= 0) { setErr('El valor debe ser mayor a 0 (define el precio del concepto en la consola).'); return; }
+    const description = qty > 1 ? `${name} (x${qty})` : name;
     setSaving(true); setErr(null);
     try {
-      await createExtraCharge({ companyId, description: description.trim(), amount, mode });
+      await createExtraCharge({ companyId, description, amount: total, mode });
       onDone();
     } catch (e: any) { setErr(e?.message || 'No se pudo generar el cobro.'); } finally { setSaving(false); }
   };
 
   return (
-    <Modal isOpen onClose={onClose} title="Generar cobro extra" size="md">
+    <Modal isOpen onClose={onClose} title="Generar cobro extra" size="lg">
       <div className="p-6 space-y-4">
         {err && <Alert type="error">{err}</Alert>}
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          Para afiliaciones a seguridad social, contratos, trámites u otros servicios. El cliente lo paga por Wompi.
+          Para afiliaciones, contratos, entrevistas u otros servicios. El cliente lo paga por Wompi.
+          Los precios base de cada concepto se editan en <strong>Consola → Tarifas</strong>.
         </p>
-        <Field label="Concepto *" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ej. Afiliación seguridad social - Juan Pérez" />
-        <Field label="Valor (COP) *" type="number" value={amount} onChange={(e) => setAmount(Number(e.target.value))} placeholder="50000" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <SelectField label="Concepto *" value={conceptId} onChange={(e) => onPickConcept(e.target.value)}>
+            <option value="">— Elige —</option>
+            {concepts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </SelectField>
+          {(isOther || concepts.length === 0) && (
+            <Field label="Nombre del concepto" value={customName} onChange={(e) => setCustomName(e.target.value)} placeholder="Describe el concepto" />
+          )}
+          <Field label="Cantidad" type="number" value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value)))} />
+          <Field label="Valor unitario (COP)" type="number" value={unitPrice} onChange={(e) => setUnitPrice(Number(e.target.value))}
+            hint="Se precarga del concepto; puedes ajustarlo." />
+        </div>
+        <div className="bg-gray-50 dark:bg-ink-700 rounded-lg px-4 py-2 flex justify-between text-sm">
+          <span className="text-gray-500">Total ({qty} × {formatCOP(unitPrice)})</span>
+          <span className="font-bold text-suma-700 dark:text-suma-300">{formatCOP(total)}</span>
+        </div>
         <SelectField label="Cómo cobrarlo" value={mode} onChange={(e) => setMode(e.target.value as 'independiente' | 'sumar')}>
           <option value="independiente">Cobro independiente (lo paga aparte)</option>
           <option value="sumar">Sumar al cobro del mes actual</option>
