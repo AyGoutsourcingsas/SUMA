@@ -157,3 +157,29 @@ Objetivo general: hacer **más visible y fácil** la administración de empresas
 - [ ] Ciudades: por ahora ~55 principales; ampliar a municipios si se requiere
   para dashboards.
 - [ ] **Tema oscuro / más ameno para la consola** (pedido del usuario, tras el check).
+
+---
+
+## 🧾 Facturación / recibos del SaaS (pedido dic 2026)
+
+Flujo que quiere el usuario:
+- **Día 11 de cada mes**: se genera/envía la **cuenta de cobro** (lo que el
+  cliente debe, con sus módulos contratados).
+- El cliente paga hasta el **día 20** (por Wompi).
+- **Al pagar** → se envía automáticamente la **factura/recibo DETALLADO** al
+  cliente (estilo "factura de operador": módulos al detalle, valores, periodo,
+  fechas), como comprobante del pago.
+
+Pendiente:
+- [ ] Generar el **comprobante/recibo detallado** del SaaS cuando un billing
+  pasa a 'pagado' (HTML tipo factura operador: encabezado SUMA + datos empresa
+  + tabla de módulos/extras con valores + total + periodo + fecha de pago).
+  Enviarlo por Resend al correo del admin de la empresa. Reutiliza el patrón de
+  payslipHtml (nómina) y se conecta al webhook de Wompi (cuando marca pagado)
+  y al cobro extra (create_extra_charge).
+- [ ] Fechas de corte (11) y límite de pago (20): confirmar si fijas o
+  configurables por empresa.
+- [ ] **Factura electrónica DIAN** (legal): requiere integrar proveedor
+  (Alegra/Siigo/Factus). Proyecto aparte; por ahora es un comprobante de pago,
+  no una factura fiscal.
+- [ ] Falta el EJEMPLO visual de la factura que el usuario va a enviar.
