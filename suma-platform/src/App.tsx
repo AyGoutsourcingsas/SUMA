@@ -38,11 +38,14 @@ import CostosInventarioWorkspace from '@/pages/portal/modules/CostosInventarioWo
 import OpsConsole from '@/pages/ops/OpsConsole';
 import AdminPanel from '@/pages/ops/AdminPanel';
 
-// Guard de ruta privada
+// Guard de ruta privada (portal de empresa).
 function PrivateRoute({ children }: { children: React.ReactNode }) {
   const { state } = useAppStore();
   if (state.isLoading) return <LoadingScreen />;
   if (!state.user) return <Navigate to="/login" replace />;
+  // El superadmin NO usa el portal de empresa: su lugar es la consola /ops.
+  const isSuper = state.user.role === 'superadmin' || state.user.role === 'super_admin';
+  if (isSuper) return <Navigate to="/ops" replace />;
   return <>{children}</>;
 }
 
@@ -170,11 +173,12 @@ export default function App() {
             // (login o raíz), lo mandamos a su destino: /ops el superadmin, el
             // portal los demás. Sin esto, el router muestra Login otra vez y
             // parece que "lo sacó a poner credenciales".
-            const path = window.location.pathname;
-            const onPublic = path === '/login' || path === '/';
-            if (onPublic) {
-              window.history.replaceState(null, '', '/portal');
-            }
+            const isSuper = user.role === 'superadmin' || user.role === 'super_admin';
+            const dest = isSuper ? '/ops' : '/portal';
+            // Navegación real a la ruta destino (replace recarga la vista en esa
+            // ruta; replaceState no dispara el router). Así el superadmin llega
+            // a su consola /ops y no al portal general.
+            window.location.replace(dest);
           } catch (e) {
             // Mantener la puerta; el reto mostrará que algo falló al cargar.
             throw e;
