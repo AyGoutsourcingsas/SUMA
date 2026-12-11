@@ -120,14 +120,15 @@ export async function fetchCompanyUserLimit(companyId: string): Promise<CompanyU
   return data as CompanyUserLimit;
 }
 
-/** Edita datos de una empresa (NIT no se toca). */
+/** Edita datos de una empresa. El NIT ahora SÍ es editable (valida unicidad). */
 export async function updateCompany(companyId: string, patch: {
-  name?: string; commercial_name?: string | null; city?: string | null;
+  name?: string; nit?: string; commercial_name?: string | null; city?: string | null;
   plan?: string; max_usuarios?: number; max_usuarios_operativos?: number | null;
 }): Promise<void> {
   const { error } = await supabase.rpc('admin_update_company', {
     p_company: companyId,
     p_name: patch.name ?? null,
+    p_nit: patch.nit ?? null,
     p_commercial_name: patch.commercial_name ?? null,
     p_city: patch.city ?? null,
     p_plan: patch.plan ?? null,
@@ -153,6 +154,20 @@ export async function setUserRole(authId: string, role: 'admin' | 'editor' | 'us
 export async function deleteCompany(companyId: string): Promise<void> {
   const { error } = await supabase.rpc('admin_delete_company', { p_company: companyId });
   if (error) throw error;
+}
+
+/** Elimina un usuario (cuenta + membresía). Va por Cloudflare Function. */
+export async function deleteUser(authId: string): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  if (!token) throw new Error('No hay sesión activa.');
+  const res = await fetch('/api/delete-user', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ authId }),
+  });
+  const raw = await res.text(); let data: any = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { /* no JSON */ }
+  if (!res.ok) throw new Error(data?.error || raw || `Error ${res.status}.`);
 }
 
 // ─────────────────────────────────────────

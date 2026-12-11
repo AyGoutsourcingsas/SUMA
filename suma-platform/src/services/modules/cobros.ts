@@ -173,3 +173,47 @@ export async function chargeBilling(billingId: string, email: string): Promise<{
   if (!res.ok) throw new Error(data?.error || raw || `Error ${res.status}.`);
   return data as { success: boolean; result: string; detail?: string };
 }
+
+// ── Resumen y gestión de suscripción (superadmin) ──
+export interface SubscriptionOverview {
+  status: string;
+  autopay: boolean;
+  dias_gracia: number;
+  last_payment: { period: string; total: number; paid_at: string } | null;
+  next_period: string;
+  next_amount_estimate: number;
+}
+
+export async function fetchSubscriptionOverview(companyId: string): Promise<SubscriptionOverview | null> {
+  const { data, error } = await supabase.rpc('subscription_overview', { p_company: companyId });
+  if (error) throw error;
+  return (data as SubscriptionOverview) ?? null;
+}
+
+/** Fija los días de gracia (suspensión automática tras el corte). */
+export async function setGraceDays(companyId: string, dias: number): Promise<void> {
+  const { error } = await supabase.from('subscriptions').update({ dias_gracia: dias }).eq('company_id', companyId);
+  if (error) throw error;
+}
+
+/** Genera un cobro extra (afiliaciones, contratos…). independiente o sumado. */
+export async function createExtraCharge(input: {
+  companyId: string; description: string; amount: number;
+  mode: 'independiente' | 'sumar'; period?: string;
+}): Promise<string> {
+  const { data, error } = await supabase.rpc('create_extra_charge', {
+    p_company: input.companyId, p_description: input.description, p_amount: input.amount,
+    p_mode: input.mode, p_period: input.period ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Exporta el historial de cobros de una empresa a CSV (para Excel/dashboard). */
+export function billingsToCSV(billings: Billing[]): string {
+  const header = ['Periodo', 'Total', 'Estado', 'Vence', 'Pagado', 'Nota'];
+  const rows = billings.map((b) => [
+    b.period, String(b.total), b.status, b.due_date ?? '', b.paid_at ?? '', (b.note ?? '').replace(/[\n,]/g, ' '),
+  ]);
+  return [header, ...rows].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+}

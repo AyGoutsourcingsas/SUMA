@@ -10,7 +10,6 @@ import { MODULE_STATUS_LABELS, MODULE_STATUS_COLORS } from '@/config/brand';
 import TwoFactorSetup from '@/components/security/TwoFactorSetup';
 import AuditLogPanel from '@/components/security/AuditLogPanel';
 import CopyConfigPanel from '@/components/security/CopyConfigPanel';
-import SubscriptionPanel from './SubscriptionPanel';
 
 export default function CompanySettings() {
   const { state } = useAppStore();
@@ -73,11 +72,7 @@ export default function CompanySettings() {
       </Card>
 
       {/* Suscripción y pago (admin de la empresa) */}
-      {canManageCompany && company?.id && (
-        <div className="mb-6">
-          <SubscriptionPanel companyId={company.id} email={user?.email ?? ''} isSuperadmin={isSuperAdmin} />
-        </div>
-      )}
+
 
       {/* Usuario actual */}
       <Card className="mb-6">

@@ -128,3 +128,32 @@ Objetivo general: hacer **más visible y fácil** la administración de empresas
 - [ ] El formulario de Contacto requiere `RESEND_API_KEY` en Cloudflare para
   enviar de verdad (pendiente del dominio).
 - [ ] Code-splitting del bundle (warning de chunk > 500 kB) — optimización.
+
+---
+
+## 🟣 Ajustes consola (ronda 2 - dic 2026)
+
+### Hecho
+- [x] **Ciudad con autocompletar** (principales ciudades de Colombia + texto libre).
+- [x] **Buscador de empresas** + orden alfabético en la consola.
+- [x] **NIT editable** en Editar empresa (valida unicidad).
+- [x] **Eliminar usuario** (papelera) junto a bloquear/resetear.
+- [x] **Suscripción rediseñada**: sin "agregar tarjeta" (el cliente paga por
+  Wompi). Suspender/reactivar, días de gracia (default 5) para suspensión
+  automática, último/próximo pago estimado, generar cobro extra
+  (independiente o sumado al mes), historial + exportar a Excel (CSV).
+
+### Decisiones aplicadas (valores por defecto, ajustables)
+- Tope de usuarios: si se baja por debajo de los existentes, NO borra usuarios;
+  solo impide crear nuevos hasta estar por debajo.
+- Días de gracia: 5 por defecto, configurable por empresa.
+- Cobro extra: puede ser independiente o sumarse al cobro del mes.
+
+### Pendiente de confirmar/активar
+- [ ] Suspensión automática real: requiere el **cron** de Cloudflare activo
+  (hoy el estado se cambia manual; la lógica de "billings_due/suspend" está
+  lista para cuando se active el cron con Wompi en producción).
+- [ ] Envío de la factura/cobro extra por correo: requiere RESEND_API_KEY.
+- [ ] Ciudades: por ahora ~55 principales; ampliar a municipios si se requiere
+  para dashboards.
+- [ ] **Tema oscuro / más ameno para la consola** (pedido del usuario, tras el check).

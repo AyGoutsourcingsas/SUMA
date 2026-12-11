@@ -7,9 +7,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Building, Plus, RefreshCw, CheckCircle2, Power, Receipt, Inbox, Users as UsersIcon,
-  Zap, ShieldAlert, UserPlus, Trash2, Lock, Unlock, KeyRound, Settings2, CreditCard,
+  Zap, ShieldAlert, UserPlus, Trash2, Lock, Unlock, KeyRound, Settings2, CreditCard, Search,
 } from 'lucide-react';
 import SubscriptionPanel from '@/pages/portal/SubscriptionPanel';
+import { CityField } from '@/components/CityField';
 import {
   Card, CardHeader, CardBody, Button, Badge, Alert, Spinner, Field, SelectField, Modal, EmptyState,
 } from '@/components/ui';
@@ -18,7 +19,7 @@ import { formatCOP } from '@/config/brand';
 import {
   fetchCompanies, fetchCompanyModules, createCompany, setCompanyModule,
   activateAllModules, fetchCompanyOverview, fetchCompanyUsers,
-  fetchCompanyUserLimit, updateCompany, setUserStatus, setUserRole, deleteCompany,
+  fetchCompanyUserLimit, updateCompany, setUserStatus, setUserRole, deleteCompany, deleteUser,
   fetchCompanyBillings, fetchCompanyHrRequests, setBillingStatusAdmin,
   type AdminCompany, type AdminCompanyModule, type CompanyOverview, type AdminCompanyUser,
   type CompanyUserLimit, type CompanyBilling, type CompanyHrRequestLite,
@@ -40,6 +41,7 @@ export default function AdminPanel() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [companies, setCompanies] = useState<AdminCompany[]>([]);
+  const [companySearch, setCompanySearch] = useState('');
   const [selectedId, setSelectedId] = useState<string>('');
   const [modules, setModules] = useState<AdminCompanyModule[]>([]);
   const [overview, setOverview] = useState<CompanyOverview | null>(null);
@@ -52,6 +54,7 @@ export default function AdminPanel() {
   const [showDeleteCompany, setShowDeleteCompany] = useState(false);
   const [showSubscription, setShowSubscription] = useState(false);
   const [resetUser, setResetUser] = useState<AdminCompanyUser | null>(null);
+  const [deleteUserTarget, setDeleteUserTarget] = useState<AdminCompanyUser | null>(null);
   // Detalle del resumen 360 (abre lista al pulsar una tarjeta)
   const [detail, setDetail] = useState<null | 'modulos' | 'usuarios' | 'rrhh' | 'cobros'>(null);
 
@@ -66,6 +69,14 @@ export default function AdminPanel() {
   const [creatingUser, setCreatingUser] = useState(false);
 
   const selected = useMemo(() => companies.find((c) => c.id === selectedId) ?? null, [companies, selectedId]);
+
+  // Empresas ordenadas alfabéticamente y filtradas por el buscador.
+  const visibleCompanies = useMemo(() => {
+    const q = companySearch.trim().toLowerCase();
+    return [...companies]
+      .filter((c) => !q || c.name.toLowerCase().includes(q) || (c.nit ?? '').toLowerCase().includes(q) || (c.commercial_name ?? '').toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+  }, [companies, companySearch]);
 
   const loadCompanies = async () => {
     setLoading(true); setError(null);
@@ -184,6 +195,17 @@ export default function AdminPanel() {
     } catch (e: any) { setError(e?.message || 'No se pudo cambiar el rol.'); }
   };
 
+  const doDeleteUser = async () => {
+    if (!deleteUserTarget) return;
+    setError(null); setInfo(null);
+    try {
+      await deleteUser(deleteUserTarget.auth_id);
+      setDeleteUserTarget(null);
+      setInfo('Usuario eliminado.');
+      if (selectedId) await loadCompanyDetail(selectedId);
+    } catch (e: any) { setError(e?.message || 'No se pudo eliminar el usuario.'); }
+  };
+
   const doDeleteCompany = async () => {
     if (!selectedId) return;
     setError(null); setInfo(null);
@@ -219,9 +241,21 @@ export default function AdminPanel() {
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider px-2 pb-1">
             Empresas ({companies.length})
           </p>
+          {/* Buscador */}
+          <div className="relative px-1 pb-2">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              value={companySearch}
+              onChange={(e) => setCompanySearch(e.target.value)}
+              placeholder="Buscar empresa o NIT…"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-suma-500"
+            />
+          </div>
           {companies.length === 0 ? (
             <p className="text-sm text-gray-500 px-2">Aún no hay empresas. Crea la primera.</p>
-          ) : companies.map((c) => (
+          ) : visibleCompanies.length === 0 ? (
+            <p className="text-sm text-gray-500 px-2">Sin resultados para "{companySearch}".</p>
+          ) : visibleCompanies.map((c) => (
             <button key={c.id} onClick={() => setSelectedId(c.id)}
               className={`w-full text-left px-3 py-2.5 rounded-lg transition-colors ${
                 selectedId === c.id ? 'bg-suma-50 dark:bg-suma-950 text-suma-700 dark:text-suma-300' : 'hover:bg-gray-100 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300'
@@ -376,6 +410,10 @@ export default function AdminPanel() {
                               className="p-1.5 text-gray-400 hover:text-suma-600 rounded">
                               <KeyRound className="w-4 h-4" />
                             </button>
+                            <button onClick={() => setDeleteUserTarget(u)} title="Eliminar usuario"
+                              className="p-1.5 text-gray-400 hover:text-red-600 rounded">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -441,10 +479,24 @@ export default function AdminPanel() {
       {showSubscription && selected && (
         <Modal isOpen onClose={() => setShowSubscription(false)} title={`Suscripción y cobros · ${selected.name}`} size="lg">
           <div className="p-6">
-            <SubscriptionPanel companyId={selected.id} email="" isSuperadmin />
+            <SubscriptionPanel companyId={selected.id} companyName={selected.name} />
           </div>
         </Modal>
       )}
+
+      {/* Modal eliminar usuario */}
+      <Modal isOpen={!!deleteUserTarget} onClose={() => setDeleteUserTarget(null)} title="Eliminar usuario" size="sm">
+        <div className="p-6 space-y-4">
+          <Alert type="error">
+            Esto elimina la cuenta de <strong>{deleteUserTarget?.name || deleteUserTarget?.email}</strong> y su acceso.
+            Úsalo cuando alguien deja la empresa (ej. cambió el administrador).
+          </Alert>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setDeleteUserTarget(null)}>Cancelar</Button>
+            <Button variant="danger" onClick={doDeleteUser} leftIcon={<Trash2 className="w-4 h-4" />}>Eliminar usuario</Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Modal detalle del resumen 360 (lista) */}
       {detail && selected && (
@@ -520,7 +572,7 @@ function CreateCompanyModal({
           <Field label="Nombre / razón social *" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ej. Melté S.A.S." />
           <Field label="NIT *" required value={form.nit} onChange={(e) => setForm({ ...form, nit: e.target.value })} placeholder="900123456-7" />
           <Field label="Nombre comercial" value={form.commercial_name} onChange={(e) => setForm({ ...form, commercial_name: e.target.value })} placeholder="Melté" />
-          <Field label="Ciudad" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="Medellín" />
+          <CityField label="Ciudad" value={form.city} onChange={(v) => setForm({ ...form, city: v })} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={onClose}>Cancelar</Button>
             <Button onClick={onCreate} loading={creating} leftIcon={<Plus className="w-4 h-4" />}>Crear empresa</Button>
@@ -541,6 +593,7 @@ function EditCompanyModal({
   onSaved: () => void;
 }) {
   const [name, setName] = useState(company.name);
+  const [nit, setNit] = useState(company.nit);
   const [commercial, setCommercial] = useState(company.commercial_name ?? '');
   const [city, setCity] = useState(company.city ?? '');
   const [maxUsers, setMaxUsers] = useState<number>(userLimit?.limit ?? 3);
@@ -549,10 +602,12 @@ function EditCompanyModal({
 
   const save = async () => {
     if (!name.trim()) { setErr('El nombre es obligatorio.'); return; }
+    if (!nit.trim()) { setErr('El NIT es obligatorio.'); return; }
     setSaving(true); setErr(null);
     try {
       await updateCompany(company.id, {
         name: name.trim(),
+        nit: nit.trim(),
         commercial_name: commercial.trim() || null,
         city: city.trim() || null,
         // Si tiene Tareas/Productividad, el tope efectivo lo da max_usuarios_operativos.
@@ -568,13 +623,13 @@ function EditCompanyModal({
       <div className="p-6 space-y-4">
         {err && <Alert type="error">{err}</Alert>}
         <Field label="Nombre / razón social *" required value={name} onChange={(e) => setName(e.target.value)} />
-        <Field label="NIT (no editable)" defaultValue={company.nit} disabled
-          hint="El NIT identifica a la empresa de forma única y no se puede cambiar." />
+        <Field label="NIT *" required value={nit} onChange={(e) => setNit(e.target.value)}
+          hint="Editable por si hubo un error. Debe ser único; no puede repetir el de otra empresa." />
         <Field label="Nombre comercial" value={commercial} onChange={(e) => setCommercial(e.target.value)} />
-        <Field label="Ciudad" value={city} onChange={(e) => setCity(e.target.value)} />
+        <CityField label="Ciudad" value={city} onChange={setCity} />
         <Field label="Tope de usuarios (plan)" type="number" value={maxUsers}
           onChange={(e) => setMaxUsers(Math.max(1, Number(e.target.value)))}
-          hint="Cuántos usuarios con login puede tener la empresa. Base 3; súbelo según el plan (5, 10, 15…) cuando contraten Tareas/Productividad." />
+          hint="Cuántos usuarios con login puede tener la empresa. Si lo bajas por debajo de los que ya tiene, no se borran usuarios: solo no deja crear nuevos hasta estar por debajo del tope." />
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button onClick={save} loading={saving}>Guardar cambios</Button>
