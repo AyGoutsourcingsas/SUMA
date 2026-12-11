@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { Button, Field, Alert, Logo } from '@/components/ui';
-import { signIn, resetPassword } from '@/services/auth';
+import { signIn, signOut, resetPassword } from '@/services/auth';
 import { getCurrentUser, getCurrentCompany, getCompanyModules } from '@/services/auth';
 import { getAssuranceStatus } from '@/services/mfa';
 import { useAppStore } from '@/store/AppStore';
@@ -44,9 +44,22 @@ export default function Login() {
     e.preventDefault();
     setError('');
     setLoading(true);
-    try {
-      await signIn(email, password);
 
+    // PASO 1 — Autenticar. Solo un fallo AQUÍ es "credenciales incorrectas".
+    // Antes limpiamos cualquier sesión residual del navegador (sesión vieja o
+    // de un enlace de recuperación) que contaminaba el siguiente login.
+    try {
+      await signOut().catch(() => undefined); // silencioso
+      await signIn(email, password);
+    } catch (err) {
+      setError('Correo o contraseña incorrectos. Verifica tus datos.');
+      setLoading(false);
+      return;
+    }
+
+    // PASO 2 — Ya autenticó. De aquí en adelante, un error NO es de contraseña:
+    // es de carga de datos. No mostramos "contraseña incorrecta".
+    try {
       // ¿La cuenta tiene 2FA activo? Si la sesión quedó en aal1 y requiere aal2,
       // pedimos el código antes de cargar el portal (no navegamos aún).
       let needsStepUp = false;
@@ -60,19 +73,25 @@ export default function Login() {
         return; // App.tsx muestra el reto de 2FA
       }
 
-      const [user, company, modules] = await Promise.all([
-        getCurrentUser(),
-        getCurrentCompany(),
-        getCompanyModules(),
-      ]);
+      // Cargamos cada dato por separado y toleramos fallos: el acceso NO debe
+      // caerse porque una tabla secundaria (empresa/módulos) falle.
+      const user = await getCurrentUser().catch(() => null);
+      const company = await getCurrentCompany().catch(() => null);
+      const modules = await getCompanyModules().catch(() => []);
+
       dispatch({ type: 'SET_USER', payload: user });
       dispatch({ type: 'SET_COMPANY', payload: company });
       dispatch({ type: 'SET_MODULES', payload: modules });
+
       // El superadmin va a su consola (/ops); los demás al portal de su empresa.
       const isSuper = user?.role === 'superadmin' || user?.role === 'super_admin';
       navigate(isSuper ? '/ops' : '/portal');
-    } catch (err) {
-      setError('Correo o contraseña incorrectos. Verifica tus datos.');
+    } catch (err: any) {
+      // Autenticó pero algo falló al preparar la sesión. Mensaje honesto.
+      setError(
+        'Entraste correctamente, pero hubo un problema al cargar tu cuenta. ' +
+        'Reintenta; si persiste, avísanos. (' + (err?.message || 'error de carga') + ')'
+      );
     } finally {
       setLoading(false);
     }

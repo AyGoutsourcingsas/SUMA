@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { KeyRound, Eye, EyeOff } from 'lucide-react';
 import { Button, Alert, Logo } from '@/components/ui';
 import { supabase } from '@/services/supabase';
-import { updatePassword } from '@/services/auth';
+import { updatePassword, signOut } from '@/services/auth';
 
 export default function ResetPassword() {
   const navigate = useNavigate();
@@ -63,6 +63,9 @@ export default function ResetPassword() {
     setLoading(true);
     try {
       await updatePassword(pass);
+      // Cerrar la sesión de recuperación para que el usuario entre limpio con
+      // su nueva contraseña (evita sesión residual que confundía el login).
+      await signOut().catch(() => undefined);
       setDone(true);
       setTimeout(() => navigate('/login'), 2500);
     } catch (err) {
