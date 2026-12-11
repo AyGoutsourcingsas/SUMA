@@ -10,6 +10,7 @@ import {
   Zap, ShieldAlert, UserPlus, Trash2, Lock, Unlock, KeyRound, Settings2, CreditCard, Search,
 } from 'lucide-react';
 import SubscriptionPanel from '@/pages/portal/SubscriptionPanel';
+import { fetchSubscription } from '@/services/modules/cobros';
 import { CityField } from '@/components/CityField';
 import {
   Card, CardHeader, CardBody, Button, Badge, Alert, Spinner, Field, SelectField, Modal, EmptyState,
@@ -47,6 +48,7 @@ export default function AdminPanel() {
   const [overview, setOverview] = useState<CompanyOverview | null>(null);
   const [companyUsers, setCompanyUsers] = useState<AdminCompanyUser[]>([]);
   const [userLimit, setUserLimit] = useState<CompanyUserLimit | null>(null);
+  const [subStatus, setSubStatus] = useState<string | null>(null);
   const [loadingCompany, setLoadingCompany] = useState(false);
 
   // Modales de gestión
@@ -94,13 +96,15 @@ export default function AdminPanel() {
     setLoadingCompany(true); setError(null);
     // Cada carga es independiente: si una falla (p. ej. overview por una tabla
     // que aún no existe), las demás (módulos, usuarios) igual se muestran.
-    const [m, o, u, lim] = await Promise.allSettled([
+    const [m, o, u, lim, sub] = await Promise.allSettled([
       fetchCompanyModules(id), fetchCompanyOverview(id), fetchCompanyUsers(id), fetchCompanyUserLimit(id),
+      fetchSubscription(id).catch(() => null),
     ]);
     setModules(m.status === 'fulfilled' ? m.value : []);
     setOverview(o.status === 'fulfilled' ? o.value : null);
     setCompanyUsers(u.status === 'fulfilled' ? u.value : []);
     setUserLimit(lim.status === 'fulfilled' ? lim.value : null);
+    setSubStatus(sub.status === 'fulfilled' ? (sub.value?.status ?? null) : null);
     const failed = [m, o, u].find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
     if (failed) setError(failed.reason?.message || 'Parte del detalle no se pudo cargar (revisa que aplicaste todas las migraciones).');
     setLoadingCompany(false);
@@ -278,7 +282,14 @@ export default function AdminPanel() {
               {/* Encabezado empresa */}
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-heading font-bold text-gray-900 dark:text-white">{selected.name}</h2>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-xl font-heading font-bold text-gray-900 dark:text-white">{selected.name}</h2>
+                    {subStatus && (
+                      <Badge variant={subStatus === 'activa' ? 'green' : subStatus === 'cancelada' || subStatus === 'pausada' ? 'red' : 'yellow'}>
+                        {subStatus === 'activa' ? 'Suscripción activa' : subStatus === 'cancelada' ? 'Suspendida' : subStatus === 'pausada' ? 'Pausada' : subStatus}
+                      </Badge>
+                    )}
+                  </div>
                   <p className="text-sm text-gray-500">NIT {selected.nit}{selected.city ? ` · ${selected.city}` : ''}</p>
                 </div>
                 <div className="flex gap-2 flex-wrap">
@@ -477,7 +488,7 @@ export default function AdminPanel() {
 
       {/* Modal suscripción y cobros de la empresa (superadmin) */}
       {showSubscription && selected && (
-        <Modal isOpen onClose={() => setShowSubscription(false)} title={`Suscripción y cobros · ${selected.name}`} size="lg">
+        <Modal isOpen onClose={() => setShowSubscription(false)} title={`Suscripción y cobros · ${selected.name}`} size="2xl">
           <div className="p-6">
             <SubscriptionPanel companyId={selected.id} companyName={selected.name} />
           </div>
@@ -714,6 +725,7 @@ function OverviewDetailModal({
   } as any;
 
   const markPaid = async (id: string) => { await setBillingStatusAdmin(id, 'pagado'); setBillings(await fetchCompanyBillings(company.id)); onBillingChanged(); };
+  const unmarkPaid = async (id: string) => { await setBillingStatusAdmin(id, 'por_cobrar'); setBillings(await fetchCompanyBillings(company.id)); onBillingChanged(); };
 
   return (
     <Modal isOpen onClose={onClose} title={`${title[kind]} · ${company.name}`} size="lg">
@@ -758,6 +770,9 @@ function OverviewDetailModal({
                       <Badge variant={b.status === 'pagado' ? 'green' : b.status === 'vencido' ? 'red' : b.status === 'anulado' ? 'gray' : 'yellow'}>{BILLING_LABEL[b.status] ?? b.status}</Badge>
                       {b.status !== 'pagado' && b.status !== 'anulado' && (
                         <Button size="xs" variant="ghost" onClick={() => markPaid(b.id)}>Marcar pagado</Button>
+                      )}
+                      {b.status === 'pagado' && (
+                        <Button size="xs" variant="ghost" onClick={() => unmarkPaid(b.id)} title="Desmarcar (por si fue error)">Desmarcar</Button>
                       )}
                     </div>
                   } />

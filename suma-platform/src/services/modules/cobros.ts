@@ -68,6 +68,42 @@ export async function updateModulePrice(moduleId: string, patch: Partial<ModuleP
   if (error) throw error;
 }
 
+// ── Conceptos de cobro (afiliaciones, contratos…) con precio editable ──
+export interface ChargeConcept {
+  id: string;
+  name: string;
+  unit_price: number;
+  is_active: boolean;
+  sort_order: number;
+}
+
+export async function fetchChargeConcepts(): Promise<ChargeConcept[]> {
+  const { data, error } = await supabase
+    .from('charge_concepts').select('*').eq('is_active', true).order('sort_order');
+  if (error) throw error;
+  return (data ?? []) as ChargeConcept[];
+}
+
+/** Todos (activos e inactivos) para administrarlos en la consola. */
+export async function fetchAllChargeConcepts(): Promise<ChargeConcept[]> {
+  const { data, error } = await supabase
+    .from('charge_concepts').select('*').order('sort_order');
+  if (error) throw error;
+  return (data ?? []) as ChargeConcept[];
+}
+
+export async function upsertChargeConcept(c: Partial<ChargeConcept> & { name: string; unit_price: number }): Promise<void> {
+  const payload: any = { name: c.name, unit_price: c.unit_price, sort_order: c.sort_order ?? 100, is_active: c.is_active ?? true };
+  if (c.id) payload.id = c.id;
+  const { error } = await supabase.from('charge_concepts').upsert(payload);
+  if (error) throw error;
+}
+
+export async function deleteChargeConcept(id: string): Promise<void> {
+  const { error } = await supabase.from('charge_concepts').delete().eq('id', id);
+  if (error) throw error;
+}
+
 // ── Cobros ──
 export async function fetchBillings(period?: string): Promise<Billing[]> {
   let q = supabase
@@ -200,6 +236,12 @@ export async function fetchSubscriptionOverview(companyId: string): Promise<Subs
 /** Fija los días de gracia (suspensión automática tras el corte). */
 export async function setGraceDays(companyId: string, dias: number): Promise<void> {
   const { error } = await supabase.from('subscriptions').update({ dias_gracia: dias }).eq('company_id', companyId);
+  if (error) throw error;
+}
+
+/** Garantiza que la empresa tenga una suscripción (la crea si falta). */
+export async function ensureSubscription(companyId: string): Promise<void> {
+  const { error } = await supabase.rpc('ensure_subscription', { p_company: companyId });
   if (error) throw error;
 }
 
