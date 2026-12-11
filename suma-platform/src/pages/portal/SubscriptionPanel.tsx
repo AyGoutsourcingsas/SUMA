@@ -10,7 +10,7 @@
 //   - Ve el historial de pagos y lo exporta a Excel (CSV).
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
-import { CreditCard, Ban, Play, Plus, Download, Receipt, CalendarClock } from 'lucide-react';
+import { CreditCard, Ban, Play, Plus, Download, Receipt, CalendarClock, FileText, Send } from 'lucide-react';
 import { Card, CardHeader, CardBody, Button, Badge, Alert, Spinner, Field, SelectField, Modal } from '@/components/ui';
 import { formatCOP } from '@/config/brand';
 import {
@@ -18,6 +18,9 @@ import {
   createExtraCharge, fetchBillings, billingsToCSV,
   type Subscription, type Billing, type SubscriptionOverview,
 } from '@/services/modules/cobros';
+import { fetchInvoiceDetail, printInvoice, invoiceHtml } from '@/services/modules/factura';
+import { sendEmail } from '@/services/email';
+import { supabase } from '@/services/supabase';
 
 const BILLING_LABEL: Record<string, string> = {
   por_cobrar: 'Por cobrar', pagado: 'Pagado', vencido: 'Vencido', anulado: 'Anulado',
@@ -64,6 +67,30 @@ export default function SubscriptionPanel({ companyId, companyName = '' }: {
   const saveGrace = async (dias: number) => {
     try { await setGraceDays(companyId, dias); setInfo(`Días de gracia: ${dias}.`); await load(); }
     catch (e: any) { setError(e?.message); }
+  };
+
+  // Recibo: imprimir a PDF.
+  const verRecibo = async (b: Billing) => {
+    setError(null);
+    try { const inv = await fetchInvoiceDetail(b.id); printInvoice(inv); }
+    catch (e: any) { setError(e?.message || 'No se pudo generar el recibo.'); }
+  };
+
+  // Recibo: enviar por correo al admin de la empresa (Resend).
+  const enviarRecibo = async (b: Billing) => {
+    setError(null); setInfo(null);
+    try {
+      const inv = await fetchInvoiceDetail(b.id);
+      // Buscar correo del admin de la empresa.
+      const { data } = await supabase
+        .from('company_users').select('email')
+        .eq('company_id', companyId).in('role', ['admin', 'owner']).limit(1).maybeSingle();
+      const to = (data as any)?.email;
+      if (!to) { setError('La empresa no tiene un admin con correo para enviarle el recibo.'); return; }
+      const r = await sendEmail({ to, subject: `Recibo de pago SUMA — ${b.period}`, html: invoiceHtml(inv) });
+      if (!r.success) throw new Error('El servicio de correo no aceptó el envío. ¿Configuraste RESEND_API_KEY?');
+      setInfo(`Recibo de ${b.period} enviado a ${to}.`);
+    } catch (e: any) { setError(e?.message || 'No se pudo enviar el recibo.'); }
   };
 
   const exportCSV = () => {
@@ -180,15 +207,21 @@ export default function SubscriptionPanel({ companyId, companyName = '' }: {
             <div className="divide-y divide-gray-100 dark:divide-ink-border">
               {billings.map((b) => (
                 <div key={b.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="text-sm">
+                  <div className="text-sm min-w-0">
                     <p className="font-medium text-gray-900 dark:text-white">{b.period} · {formatCOP(b.total)}</p>
                     <p className="text-xs text-gray-400">
                       {b.paid_at ? `pagado ${new Date(b.paid_at).toLocaleDateString('es-CO')}` : (b.due_date ? `vence ${b.due_date}` : '')}
                     </p>
                   </div>
-                  <Badge variant={b.status === 'pagado' ? 'green' : b.status === 'vencido' ? 'red' : b.status === 'anulado' ? 'gray' : 'yellow'}>
-                    {BILLING_LABEL[b.status] ?? b.status}
-                  </Badge>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <Badge variant={b.status === 'pagado' ? 'green' : b.status === 'vencido' ? 'red' : b.status === 'anulado' ? 'gray' : 'yellow'}>
+                      {BILLING_LABEL[b.status] ?? b.status}
+                    </Badge>
+                    <button onClick={() => verRecibo(b)} title="Ver / imprimir recibo"
+                      className="p-1.5 text-gray-400 hover:text-suma-600 rounded"><FileText className="w-4 h-4" /></button>
+                    <button onClick={() => enviarRecibo(b)} title="Enviar recibo por correo"
+                      className="p-1.5 text-gray-400 hover:text-suma-600 rounded"><Send className="w-4 h-4" /></button>
+                  </div>
                 </div>
               ))}
             </div>

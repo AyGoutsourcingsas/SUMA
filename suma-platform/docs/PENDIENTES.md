@@ -170,16 +170,26 @@ Flujo que quiere el usuario:
   cliente (estilo "factura de operador": módulos al detalle, valores, periodo,
   fechas), como comprobante del pago.
 
-Pendiente:
-- [ ] Generar el **comprobante/recibo detallado** del SaaS cuando un billing
-  pasa a 'pagado' (HTML tipo factura operador: encabezado SUMA + datos empresa
-  + tabla de módulos/extras con valores + total + periodo + fecha de pago).
-  Enviarlo por Resend al correo del admin de la empresa. Reutiliza el patrón de
-  payslipHtml (nómina) y se conecta al webhook de Wompi (cuando marca pagado)
-  y al cobro extra (create_extra_charge).
-- [ ] Fechas de corte (11) y límite de pago (20): confirmar si fijas o
-  configurables por empresa.
-- [ ] **Factura electrónica DIAN** (legal): requiere integrar proveedor
-  (Alegra/Siigo/Factus). Proyecto aparte; por ahora es un comprobante de pago,
-  no una factura fiscal.
-- [ ] Falta el EJEMPLO visual de la factura que el usuario va a enviar.
+### Hecho (opción A — recibo de pago, sin DIAN)
+- [x] **Recibo de pago detallado** estilo operador (ref: factura Tigo/Movistar):
+  encabezado SUMA + datos de la empresa + tabla de conceptos (módulos y extras)
+  + total + periodo + fecha de pago. En `src/services/modules/factura.ts`
+  (invoiceHtml + printInvoice) y RPC `invoice_detail` (migración 032).
+- [x] En Suscripción y cobros: por cada cobro, botón **Ver/imprimir recibo** (PDF)
+  y **Enviar recibo por correo** (Resend, al admin de la empresa).
+- [x] **Ciclo de facturación** configurable por empresa (migración 032):
+  `cutoff_day` (corte, def 11), `invoice_lead_days` (emite factura N días antes
+  del corte, def 8), `pay_offset_days` (pago N días tras el corte, def 3),
+  `dias_gracia` (suspende N días tras el pago, def 5), `reconnect_fee` (recargo
+  por reconexión). RPC `billing_cycle_for` calcula corte/emisión/pago/suspensión.
+- [x] Decisión: es **recibo de pago**, NO factura electrónica DIAN (por ahora).
+
+### Pendiente
+- [ ] **Automatizar** el ciclo real con el cron (emitir factura 8 días antes,
+  recordatorios hasta el pago, suspender a los 5 días, recargo por reconexión
+  en la siguiente). La lógica/fechas ya están; falta el cron activo + Wompi prod.
+- [ ] Enviar recibo automático al marcar 'pagado' (hoy es con botón; cuando el
+  webhook de Wompi confirme el pago, dispararlo solo).
+- [ ] **Factura electrónica DIAN** (legal): integrar proveedor (Alegra/Siigo/
+  Factus). Proyecto aparte, a futuro.
+- [ ] Carrito/tabla de tarifas para cobros extra (cuando se definan precios).
