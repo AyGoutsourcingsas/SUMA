@@ -114,6 +114,13 @@ export interface Subscription {
   wompi_payment_source_id: string | null;
   wompi_card_brand: string | null;
   wompi_card_last_four: string | null;
+  // Campos de ciclo (migraciones 031/032)
+  dias_gracia?: number;
+  cutoff_day?: number;
+  invoice_lead_days?: number;
+  pay_offset_days?: number;
+  reconnect_fee?: number;
+  start_date?: string | null;
 }
 
 /** Suscripción de una empresa (la propia, o cualquiera si superadmin). */
