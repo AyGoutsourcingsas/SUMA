@@ -5,7 +5,7 @@
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Plus, Trash2, ChevronLeft, ChevronRight, Video, MapPin, Send } from 'lucide-react';
-import { Card, Button, Badge, Alert, Spinner, Field, SelectField, Modal, EmptyState } from '@/components/ui';
+import { Card, Button, Alert, Spinner, Field, SelectField, Modal, EmptyState } from '@/components/ui';
 import {
   fetchOpsEvents, createOpsEvent, deleteOpsEvent, type OpsEvent,
 } from '@/services/ops';
