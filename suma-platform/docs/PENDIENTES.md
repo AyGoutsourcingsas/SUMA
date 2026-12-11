@@ -128,3 +128,58 @@ Objetivo general: hacer **más visible y fácil** la administración de empresas
 - [ ] El formulario de Contacto requiere `RESEND_API_KEY` en Cloudflare para
   enviar de verdad (pendiente del dominio).
 - [ ] Code-splitting del bundle (warning de chunk > 500 kB) — optimización.
+
+---
+
+## 🟣 Ajustes consola (ronda 2 - dic 2026)
+
+### Hecho
+- [x] **Ciudad con autocompletar** (principales ciudades de Colombia + texto libre).
+- [x] **Buscador de empresas** + orden alfabético en la consola.
+- [x] **NIT editable** en Editar empresa (valida unicidad).
+- [x] **Eliminar usuario** (papelera) junto a bloquear/resetear.
+- [x] **Suscripción rediseñada**: sin "agregar tarjeta" (el cliente paga por
+  Wompi). Suspender/reactivar, días de gracia (default 5) para suspensión
+  automática, último/próximo pago estimado, generar cobro extra
+  (independiente o sumado al mes), historial + exportar a Excel (CSV).
+
+### Decisiones aplicadas (valores por defecto, ajustables)
+- Tope de usuarios: si se baja por debajo de los existentes, NO borra usuarios;
+  solo impide crear nuevos hasta estar por debajo.
+- Días de gracia: 5 por defecto, configurable por empresa.
+- Cobro extra: puede ser independiente o sumarse al cobro del mes.
+
+### Pendiente de confirmar/активar
+- [ ] Suspensión automática real: requiere el **cron** de Cloudflare activo
+  (hoy el estado se cambia manual; la lógica de "billings_due/suspend" está
+  lista para cuando se active el cron con Wompi en producción).
+- [ ] Envío de la factura/cobro extra por correo: requiere RESEND_API_KEY.
+- [ ] Ciudades: por ahora ~55 principales; ampliar a municipios si se requiere
+  para dashboards.
+- [ ] **Tema oscuro / más ameno para la consola** (pedido del usuario, tras el check).
+
+---
+
+## 🧾 Facturación / recibos del SaaS (pedido dic 2026)
+
+Flujo que quiere el usuario:
+- **Día 11 de cada mes**: se genera/envía la **cuenta de cobro** (lo que el
+  cliente debe, con sus módulos contratados).
+- El cliente paga hasta el **día 20** (por Wompi).
+- **Al pagar** → se envía automáticamente la **factura/recibo DETALLADO** al
+  cliente (estilo "factura de operador": módulos al detalle, valores, periodo,
+  fechas), como comprobante del pago.
+
+Pendiente:
+- [ ] Generar el **comprobante/recibo detallado** del SaaS cuando un billing
+  pasa a 'pagado' (HTML tipo factura operador: encabezado SUMA + datos empresa
+  + tabla de módulos/extras con valores + total + periodo + fecha de pago).
+  Enviarlo por Resend al correo del admin de la empresa. Reutiliza el patrón de
+  payslipHtml (nómina) y se conecta al webhook de Wompi (cuando marca pagado)
+  y al cobro extra (create_extra_charge).
+- [ ] Fechas de corte (11) y límite de pago (20): confirmar si fijas o
+  configurables por empresa.
+- [ ] **Factura electrónica DIAN** (legal): requiere integrar proveedor
+  (Alegra/Siigo/Factus). Proyecto aparte; por ahora es un comprobante de pago,
+  no una factura fiscal.
+- [ ] Falta el EJEMPLO visual de la factura que el usuario va a enviar.
