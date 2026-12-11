@@ -34,9 +34,16 @@ import InventariosModule from '@/pages/portal/modules/InventariosModule';
 import VentasModule from '@/pages/portal/modules/VentasModule';
 import CostosInventarioWorkspace from '@/pages/portal/modules/CostosInventarioWorkspace';
 
-// Ops
+// Ops (Consola SUMA)
+import OpsLayout from '@/components/layout/OpsLayout';
 import OpsConsole from '@/pages/ops/OpsConsole';
 import AdminPanel from '@/pages/ops/AdminPanel';
+import OpsDashboard from '@/pages/ops/OpsDashboard';
+import OpsTarifas from '@/pages/ops/OpsTarifas';
+import OpsPqrs from '@/pages/ops/OpsPqrs';
+import OpsTareas from '@/pages/ops/OpsTareas';
+import OpsCalendario from '@/pages/ops/OpsCalendario';
+import OpsSeguridad from '@/pages/ops/OpsSeguridad';
 
 // Guard de ruta privada (portal de empresa).
 function PrivateRoute({ children }: { children: React.ReactNode }) {
@@ -226,24 +233,24 @@ export default function App() {
           <Route path="modulos/ventas/*" element={<VentasModule />} />
         </Route>
 
-        {/* ─── Consola SUMA (superadmin) ─── */}
+        {/* ─── Consola SUMA (superadmin) con menú lateral ─── */}
         <Route
           path="/ops"
           element={
             <OpsRoute>
-              <AdminPanel />
+              <OpsLayout />
             </OpsRoute>
           }
-        />
-        {/* Solicitudes de contratación (alta de clientes) */}
-        <Route
-          path="/ops/solicitudes"
-          element={
-            <OpsRoute>
-              <OpsConsole />
-            </OpsRoute>
-          }
-        />
+        >
+          <Route index element={<AdminPanel />} />
+          <Route path="dashboard" element={<OpsDashboard />} />
+          <Route path="tarifas" element={<OpsTarifas />} />
+          <Route path="pqrs" element={<OpsPqrs />} />
+          <Route path="tareas" element={<OpsTareas />} />
+          <Route path="calendario" element={<OpsCalendario />} />
+          <Route path="solicitudes" element={<OpsConsole />} />
+          <Route path="seguridad" element={<OpsSeguridad />} />
+        </Route>
 
         {/* Catch-all */}
         <Route path="*" element={<Navigate to="/" replace />} />

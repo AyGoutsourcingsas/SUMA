@@ -2,11 +2,9 @@
 // SUMA Platform — OpsConsole (Consola interna de Operaciones de SUMA)
 // ============================================================
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Search, RefreshCw,
-  Clock, Eye, Building2, CreditCard,
-  ArrowLeft
+  Clock, Eye, Building2, CreditCard, Inbox,
 } from 'lucide-react';
 import {
   Button, Card, Badge, Modal,
@@ -168,27 +166,18 @@ export default function OpsConsole() {
   ).length;
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
-      {/* Top bar de Ops */}
-      <header className="bg-gray-900 text-white px-6 py-4 flex items-center justify-between border-b border-gray-800">
+    <div className="page-container">
+      <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
-          <Link to="/portal" className="text-gray-400 hover:text-white transition-colors">
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-          <div className="w-8 h-8 rounded-lg bg-red-600 flex items-center justify-center font-bold text-sm">
-            OPS
-          </div>
-          <div>
-            <h1 className="font-bold text-lg leading-tight">SUMA Ops Console</h1>
-            <p className="text-xs text-gray-400">Panel interno de operaciones y activación</p>
-          </div>
+          <Inbox className="w-7 h-7 text-suma-600" />
+          <h1 className="text-2xl font-heading font-bold text-gray-900 dark:text-white">Solicitudes de alta</h1>
         </div>
         <Button variant="ghost" size="sm" onClick={loadApplications} leftIcon={<RefreshCw className="w-4 h-4" />}>
           Recargar
         </Button>
-      </header>
+      </div>
 
-      <div className="page-container py-8">
+      <div>
         {/* Metricas Ops */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
           <StatCard
