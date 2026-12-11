@@ -68,7 +68,9 @@ export default function Login() {
       dispatch({ type: 'SET_USER', payload: user });
       dispatch({ type: 'SET_COMPANY', payload: company });
       dispatch({ type: 'SET_MODULES', payload: modules });
-      navigate('/portal');
+      // El superadmin va a su consola (/ops); los demás al portal de su empresa.
+      const isSuper = user?.role === 'superadmin' || user?.role === 'super_admin';
+      navigate(isSuper ? '/ops' : '/portal');
     } catch (err) {
       setError('Correo o contraseña incorrectos. Verifica tus datos.');
     } finally {

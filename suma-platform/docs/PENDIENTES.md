@@ -106,3 +106,25 @@ Objetivo general: hacer **más visible y fácil** la administración de empresas
 ### Moodia — IA para tareas
 - [ ] Integrar el servicio de IA **Moodia** para las tareas (según lo explicado
   antes). Mantenerlo en el radar.
+
+---
+
+## 🔵 Ajustes de la ronda de pruebas en Cloudflare (dic 2026)
+
+### Hecho
+- [x] Migración a **Cloudflare Pages** (builds ilimitados; functions en `functions/api/`).
+- [x] **Superadmin entra directo a `/ops`** (consola) y NO ve el portal de empresa
+  (PrivateRoute redirige superadmin → /ops; login y post-2FA llevan a /ops).
+- [x] Botones del hero/CTA que se perdían en **tema oscuro** (texto blanco): fijados.
+- [x] "¿Ya eres cliente?" ahora va a `/login` (antes a página equivocada).
+- [x] **Nosotros**: nuevo texto (12 años de experiencia, propuesta de valor).
+- [x] **Contacto**: correo a `alcarhumansresources@gmail.com`; el formulario envía
+  por `send-email` (Resend) a esa bandeja.
+
+### Pendiente
+- [ ] **Recalcular precios de módulos**, en especial **RRHH y Productividad por
+  persona** (precio por usuario/empleado activo, no plano). Definir tarifa por
+  rango de usuarios (5-10, 10-15…) alineada con el tope del plan.
+- [ ] El formulario de Contacto requiere `RESEND_API_KEY` en Cloudflare para
+  enviar de verdad (pendiente del dominio).
+- [ ] Code-splitting del bundle (warning de chunk > 500 kB) — optimización.

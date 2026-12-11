@@ -8,7 +8,7 @@ import {
   RefreshCw, Layers, BarChart3,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
-import { MODULES_CONFIG, formatCOP, BRAND } from '@/config/brand';
+import { MODULES_CONFIG, formatCOP } from '@/config/brand';
 
 // Beneficios estilo "tecnología propia" (banda oscura, tarjetas sobrias).
 const BENEFITS = [
@@ -56,15 +56,17 @@ export default function Home() {
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link to="/precios">
-              <Button size="lg" variant="ghost" className="bg-white text-suma-700 hover:bg-white/90 shadow-pop">
+              {/* Botón sólido blanco con texto de marca: legible sobre el hero
+                  en claro y oscuro (no depende de variant ghost). */}
+              <span className="inline-flex items-center justify-center gap-2 bg-white !text-suma-700 hover:bg-white/90 shadow-pop font-semibold px-6 py-2.5 rounded-xl text-[15px] transition-colors cursor-pointer">
                 Ver planes y precios <ArrowRight className="w-4 h-4" />
-              </Button>
+              </span>
             </Link>
-            <a href={BRAND.appUrl} target="_blank" rel="noopener noreferrer">
-              <Button size="lg" variant="ghost" className="bg-white/10 text-white hover:bg-white/20 border border-white/40">
+            <Link to="/login">
+              <span className="inline-flex items-center justify-center gap-2 bg-white/10 !text-white hover:bg-white/20 border border-white/40 font-semibold px-6 py-2.5 rounded-xl text-[15px] transition-colors cursor-pointer">
                 <LogIn className="w-4 h-4" /> ¿Ya eres cliente? Ingresa
-              </Button>
-            </a>
+              </span>
+            </Link>
           </div>
         </div>
       </section>
@@ -146,13 +148,13 @@ export default function Home() {
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link to="/precios">
-              <Button size="lg" variant="ghost" className="bg-white text-suma-700 hover:bg-white/90 shadow-pop">Contratar ahora</Button>
+              <span className="inline-flex items-center justify-center gap-2 bg-white !text-suma-700 hover:bg-white/90 shadow-pop font-semibold px-6 py-2.5 rounded-xl text-[15px] transition-colors cursor-pointer">Contratar ahora</span>
             </Link>
-            <a href={BRAND.appUrl} target="_blank" rel="noopener noreferrer">
-              <Button size="lg" variant="ghost" className="bg-white/10 text-white hover:bg-white/20 border border-white/40">
+            <Link to="/login">
+              <span className="inline-flex items-center justify-center gap-2 bg-white/10 !text-white hover:bg-white/20 border border-white/40 font-semibold px-6 py-2.5 rounded-xl text-[15px] transition-colors cursor-pointer">
                 <LogIn className="w-4 h-4" /> Ingresar a la plataforma
-              </Button>
-            </a>
+              </span>
+            </Link>
           </div>
         </div>
       </section>

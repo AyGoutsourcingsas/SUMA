@@ -6,9 +6,11 @@ export const BRAND = {
   name: 'SUMA',
   tagline: 'La plataforma empresarial para pymes colombianas',
   description: 'Gestiona tu empresa con módulos independientes: RRHH, Productividad, Inventarios, Costos, Ventas y más.',
-  email: 'hola@sumaplataforma.co',
+  email: 'alcarhumansresources@gmail.com',
   phone: '+57 (1) 000-0000',
   website: 'https://sumaplataforma.co',
+  // Correo donde llegan los mensajes del formulario de contacto.
+  contactInbox: 'alcarhumansresources@gmail.com',
   // URL de la app (portal de clientes). Por ahora el despliegue en Netlify.
   // Cuando haya dominio propio, cambiar aquí.
   appUrl: 'https://suma-saas.netlify.app/',
