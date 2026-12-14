@@ -1,14 +1,16 @@
 // ============================================================
 // SUMA Platform — Home (landing) · diseño minimalista pro
 // ============================================================
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight, CheckCircle, Users, Package, Calculator,
   CheckSquare, TrendingUp, Shield, Zap, Globe, LogIn,
-  RefreshCw, Layers, BarChart3,
+  RefreshCw, Layers, BarChart3, Wallet, ListChecks,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { MODULES_CONFIG, formatCOP } from '@/config/brand';
+import { fetchModulePrices } from '@/services/modules/cobros';
 
 // Beneficios estilo "tecnología propia" (banda oscura, tarjetas sobrias).
 const BENEFITS = [
@@ -22,7 +24,9 @@ const BENEFITS = [
 
 const MODULE_ICONS_MAP: Record<string, React.ReactNode> = {
   rrhh: <Users className="w-6 h-6" />,
+  nomina: <Wallet className="w-6 h-6" />,
   productividad: <CheckSquare className="w-6 h-6" />,
+  tareas: <ListChecks className="w-6 h-6" />,
   inventarios: <Package className="w-6 h-6" />,
   costos: <Calculator className="w-6 h-6" />,
   ventas: <TrendingUp className="w-6 h-6" />,
@@ -38,6 +42,24 @@ const COLOR_MAP: Record<string, string> = {
 };
 
 export default function Home() {
+  // Precios reales desde la BD (lo que edita el superadmin en Tarifas).
+  const [dbPrices, setDbPrices] = useState<Record<string, { price: number; active: boolean }>>({});
+  useEffect(() => {
+    fetchModulePrices()
+      .then((rows) => {
+        const map: Record<string, { price: number; active: boolean }> = {};
+        rows.forEach((r) => { map[r.module_id] = { price: r.price_monthly, active: r.is_active }; });
+        setDbPrices(map);
+      })
+      .catch(() => setDbPrices({}));
+  }, []);
+
+  const modules = useMemo(() =>
+    MODULES_CONFIG
+      .filter((m) => dbPrices[m.id]?.active !== false)
+      .map((m) => ({ ...m, price_monthly: dbPrices[m.id]?.price ?? m.price_monthly })),
+  [dbPrices]);
+
   return (
     <div>
       {/* ── Hero ── */}
@@ -107,7 +129,7 @@ export default function Home() {
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {MODULES_CONFIG.map((mod) => (
+            {modules.map((mod) => (
               <div
                 key={mod.id}
                 className="bg-white dark:bg-ink-800 rounded-xl border border-gray-200 dark:border-ink-border p-6 hover:border-suma-400 dark:hover:border-suma-700 hover:shadow-card-hover transition-all shadow-card"
