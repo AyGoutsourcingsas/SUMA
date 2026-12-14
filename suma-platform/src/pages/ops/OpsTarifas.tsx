@@ -10,7 +10,7 @@ import {
   fetchModulePrices, updateModulePrice,
   fetchAllChargeConcepts, upsertChargeConcept, deleteChargeConcept, generateBillings,
   fetchBillingPreview, approveBilling, autoEmitDueBillings,
-  upsertBillingItem, deleteBillingItem,
+  upsertBillingItem, deleteBillingItem, discardBilling,
   type ModulePrice, type ChargeConcept, type BillingPreviewRow,
 } from '@/services/modules/cobros';
 import { formatCOP } from '@/config/brand';
@@ -127,6 +127,12 @@ function GenerateBillingsCard({ setError, setInfo }: {
     } catch (e: any) { setError(e?.message); }
   };
 
+  const discard = async (r: BillingPreviewRow) => {
+    if (!confirm(`¿Descartar por completo el cobro de ${r.company_name} (${loadedPeriod})? Esta acción no se puede deshacer.`)) return;
+    try { await discardBilling(r.billing_id); setInfo(`Cobro de ${r.company_name} descartado.`); await loadPreview(loadedPeriod); }
+    catch (e: any) { setError(e?.message); }
+  };
+
   const estado = (r: BillingPreviewRow) =>
     r.emitted ? { label: 'Emitido', variant: 'green' as const }
     : r.approved ? { label: 'Aprobado', variant: 'blue' as const }
@@ -181,6 +187,9 @@ function GenerateBillingsCard({ setError, setInfo }: {
                             <div className="flex items-center gap-1.5">
                               {!r.emitted && (
                                 <button onClick={() => setEditing(r)} className="p-1.5 text-gray-400 hover:text-suma-600 rounded" title="Editar cobro"><Pencil className="w-4 h-4" /></button>
+                              )}
+                              {!r.emitted && (
+                                <button onClick={() => discard(r)} className="p-1.5 text-gray-400 hover:text-red-600 rounded" title="Descartar cobro completo"><Trash2 className="w-4 h-4" /></button>
                               )}
                               {!r.emitted && !r.approved && <Button size="xs" onClick={() => approve(r, true)}>Aprobar</Button>}
                               {!r.emitted && r.approved && <Button size="xs" variant="ghost" onClick={() => approve(r, false)}>Retractar</Button>}

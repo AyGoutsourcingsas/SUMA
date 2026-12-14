@@ -287,6 +287,12 @@ export async function deleteBillingItem(itemId: string): Promise<void> {
   if (error) throw error;
 }
 
+/** Descartar un cobro completo (solo si está en borrador / no emitido). */
+export async function discardBilling(billingId: string): Promise<void> {
+  const { error } = await supabase.rpc('discard_billing', { p_billing: billingId });
+  if (error) throw error;
+}
+
 /** Respaldo: emite los aprobados vencidos + no aprobados vencidos (lo mismo que el cron). */
 export async function autoEmitDueBillings(): Promise<number> {
   const { data, error } = await supabase.rpc('auto_emit_due_billings', {});
