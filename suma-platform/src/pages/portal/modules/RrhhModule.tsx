@@ -5,23 +5,28 @@
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Users, Plus, RefreshCw, Edit2, Trash2, Inbox, Check, X, Receipt, KeyRound,
+  Users, Plus, RefreshCw, Edit2, Trash2, Inbox, Check, X, Receipt, KeyRound, ListChecks,
 } from 'lucide-react';
 import {
   Card, Button, Badge, Alert, Spinner, Field, SelectField, Modal, EmptyState, StatCard,
 } from '@/components/ui';
 import { useActiveCompanyId, useCanEdit, useIsSuperAdmin } from '@/store/AppStore';
 import { formatCOP } from '@/config/brand';
+import { sendEmail } from '@/services/email';
+import { supabase } from '@/services/supabase';
+import { isArchived, type ArchiveView } from '@/lib/archive';
 import {
   fetchEmployees, createEmployee, updateEmployee, deleteEmployee,
   fetchHrRequests, createHrRequest, updateHrRequest, billHrRequest,
   nextEmployeeCode, createEmployeeAccess,
+  fetchHrConcepts, fetchRequestTasks, setRequestTaskStatus,
   REQUEST_TYPE_LABEL, REQUEST_STATUS_LABEL,
   type Employee, type EmployeeInput, type HrRequest, type HrRequestType, type HrRequestStatus,
+  type HrConcept, type HrRequestTask, type HrTaskStatus,
 } from '@/services/modules/rrhh';
 
 const STATUS_VARIANT: Record<HrRequestStatus, 'yellow' | 'blue' | 'green' | 'red' | 'gray'> = {
-  pendiente: 'yellow', en_tramite: 'blue', aprobada: 'green', rechazada: 'red', tramitada: 'gray',
+  pendiente: 'yellow', en_tramite: 'blue', aprobada: 'green', rechazada: 'red', tramitada: 'gray', finalizada: 'green',
 };
 
 const EMPTY_EMP: EmployeeInput = {
@@ -46,6 +51,10 @@ export default function RrhhModule() {
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [requests, setRequests] = useState<HrRequest[]>([]);
+  const [concepts, setConcepts] = useState<HrConcept[]>([]);
+  const [processReq, setProcessReq] = useState<HrRequest | null>(null);   // ver checklist del proceso
+  const [reqView, setReqView] = useState<ArchiveView>('activas');          // activas / finalizadas (archivo)
+  const [reqQuery, setReqQuery] = useState('');
 
   // Empleado form
   const [showEmp, setShowEmp] = useState(false);
@@ -61,13 +70,14 @@ export default function RrhhModule() {
   const [reqFrom, setReqFrom] = useState('');
   const [reqTo, setReqTo] = useState('');
   const [reqDetail, setReqDetail] = useState('');
+  const [reqConcept, setReqConcept] = useState('');   // concepto/proceso (opcional)
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
     setLoading(true); setError(null);
     try {
-      const [e, r] = await Promise.all([fetchEmployees(), fetchHrRequests()]);
-      setEmployees(e); setRequests(r);
+      const [e, r, c] = await Promise.all([fetchEmployees(), fetchHrRequests(), fetchHrConcepts().catch(() => [])]);
+      setEmployees(e); setRequests(r); setConcepts(c);
     } catch (e: any) {
       setError(e?.message || 'No se pudo cargar RRHH. ¿Aplicaste la migración 020 en Supabase?');
     } finally { setLoading(false); }
@@ -79,6 +89,20 @@ export default function RrhhModule() {
     activos: employees.filter((e) => e.status === 'activo').length,
     pendientes: requests.filter((r) => r.status === 'pendiente').length,
   }), [employees, requests]);
+
+  // Solicitudes visibles según vista (activas / archivo de finalizadas) + buscador.
+  const visibleRequests = useMemo(() => {
+    const q = reqQuery.trim().toLowerCase();
+    return requests.filter((r) => {
+      const archived = isArchived(r.closed_at);
+      if (reqView === 'finalizadas' ? !archived : archived) return false;
+      if (q) {
+        const hay = `${REQUEST_TYPE_LABEL[r.type]} ${r.employee_name ?? ''} ${r.detail ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [requests, reqView, reqQuery]);
 
   if (loading) return <div className="page-container flex justify-center py-20"><Spinner size="lg" /></div>;
 
@@ -120,9 +144,10 @@ export default function RrhhModule() {
         date_from: reqFrom || null,
         date_to: reqTo || null,
         detail: reqDetail || null,
+        concept_id: reqConcept || null,
       });
       setShowReq(false);
-      setReqType('vacaciones'); setReqEmployee(''); setReqFrom(''); setReqTo(''); setReqDetail('');
+      setReqType('vacaciones'); setReqEmployee(''); setReqFrom(''); setReqTo(''); setReqDetail(''); setReqConcept('');
       await load();
     } catch (e: any) { setError(e?.message || 'No se pudo radicar la solicitud.'); }
     finally { setSaving(false); }
@@ -226,9 +251,24 @@ export default function RrhhModule() {
         </>
       ) : (
         <>
-          {canEdit && <div className="mb-4"><Button onClick={() => setShowReq(true)} leftIcon={<Plus className="w-4 h-4" />}>Nueva solicitud</Button></div>}
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            {canEdit ? <Button onClick={() => setShowReq(true)} leftIcon={<Plus className="w-4 h-4" />}>Nueva solicitud</Button> : <span />}
+            <div className="flex items-center gap-2">
+              <div className="inline-flex p-1 rounded-lg bg-gray-100 dark:bg-ink-700 gap-1">
+                {(['activas', 'finalizadas'] as ArchiveView[]).map((v) => (
+                  <button key={v} onClick={() => setReqView(v)}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${reqView === v ? 'bg-white dark:bg-ink-800 text-suma-700 dark:text-suma-300 shadow-card' : 'text-gray-500 dark:text-gray-400'}`}>
+                    {v === 'activas' ? 'Activas' : 'Finalizadas'}
+                  </button>
+                ))}
+              </div>
+              <input value={reqQuery} onChange={(e) => setReqQuery(e.target.value)} placeholder="Buscar solicitud…"
+                className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 w-44" />
+            </div>
+          </div>
+          {reqView === 'finalizadas' && <p className="text-xs text-gray-400 mb-3">Solicitudes cerradas hace 5 días o más, archivadas para consulta.</p>}
           <Card>
-            {requests.length === 0 ? (
+            {visibleRequests.length === 0 ? (
               <EmptyState icon={<Inbox className="w-12 h-12" />} title="Sin solicitudes"
                 description="Aquí llegan vacaciones, desprendibles, certificados y afiliaciones a seguridad social." />
             ) : (
@@ -236,7 +276,7 @@ export default function RrhhModule() {
                 <table className="suma-table">
                   <thead><tr><th>Tipo</th><th>Empleado</th><th>Detalle</th><th>Estado</th><th>Acciones</th></tr></thead>
                   <tbody>
-                    {requests.map((r) => (
+                    {visibleRequests.map((r) => (
                       <tr key={r.id}>
                         <td className="font-medium">{REQUEST_TYPE_LABEL[r.type]}</td>
                         <td className="text-sm">{r.employee_name || '—'}</td>
@@ -252,7 +292,10 @@ export default function RrhhModule() {
                         <td><Badge variant={STATUS_VARIANT[r.status]}>{REQUEST_STATUS_LABEL[r.status]}</Badge></td>
                         <td>
                           <div className="flex items-center gap-1 flex-wrap">
-                            {canEdit && r.status === 'pendiente' && (
+                            {r.concept_id && (
+                              <Button size="xs" variant="secondary" onClick={() => setProcessReq(r)} leftIcon={<ListChecks className="w-3.5 h-3.5" />}>Ver proceso</Button>
+                            )}
+                            {canEdit && r.status === 'pendiente' && !r.concept_id && (
                               <>
                                 <Button size="xs" variant="secondary" onClick={() => resolveReq(r, 'aprobada')} leftIcon={<Check className="w-3.5 h-3.5" />}>Aprobar</Button>
                                 <Button size="xs" variant="ghost" onClick={() => resolveReq(r, 'rechazada')} leftIcon={<X className="w-3.5 h-3.5" />}>Rechazar</Button>
@@ -325,6 +368,15 @@ export default function RrhhModule() {
               <option value="">(Opcional)</option>
               {employees.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
             </SelectField>
+            {concepts.length > 0 && (
+              <div className="col-span-2">
+                <SelectField label="Proceso (plantilla de tareas)" value={reqConcept} onChange={(e) => setReqConcept(e.target.value)}
+                  hint="Opcional. Si eliges un proceso (ej. Proceso de entrevista), se crea un checklist de tareas que SUMA irá completando.">
+                  <option value="">(Sin proceso)</option>
+                  {concepts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </SelectField>
+              </div>
+            )}
             {reqType === 'vacaciones' && (
               <>
                 <Field label="Desde" type="date" value={reqFrom} onChange={(e) => setReqFrom(e.target.value)} />
@@ -348,6 +400,16 @@ export default function RrhhModule() {
           </div>
         </div>
       </Modal>
+
+      {/* Proceso: checklist de tareas de una solicitud */}
+      {processReq && (
+        <ProcessModal
+          request={processReq}
+          canEdit={canEdit || isSuperAdmin}
+          onClose={() => setProcessReq(null)}
+          onChanged={load}
+        />
+      )}
 
       {/* Crear acceso (login) del empleado */}
       {accessEmp && companyId && (
@@ -421,6 +483,115 @@ function CreateAccessModal({
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button onClick={save} loading={saving} leftIcon={<KeyRound className="w-4 h-4" />}>Crear acceso</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// Proceso de una solicitud: checklist de tareas (plantilla del concepto).
+// Al marcar una tarea como hecha, si notify_client, avisa al cliente por correo.
+// Cuando todas quedan hechas, la solicitud se finaliza (trigger en BD).
+function ProcessModal({
+  request, canEdit, onClose, onChanged,
+}: {
+  request: HrRequest; canEdit: boolean; onClose: () => void; onChanged: () => void;
+}) {
+  const [tasks, setTasks] = useState<HrRequestTask[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true); setErr(null);
+    try { setTasks(await fetchRequestTasks(request.id)); }
+    catch (e: any) { setErr(e?.message || 'No se pudieron cargar las tareas.'); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [request.id]);
+
+  const done = tasks.filter((t) => t.status === 'hecha').length;
+  const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+
+  // Correo del admin/owner de la empresa de la solicitud (para notificar).
+  const clientEmail = async (): Promise<string | null> => {
+    const { data } = await supabase
+      .from('company_users').select('email')
+      .eq('company_id', request.company_id).in('role', ['admin', 'owner']).limit(1).maybeSingle();
+    return (data as any)?.email ?? null;
+  };
+
+  const setStatus = async (t: HrRequestTask, status: HrTaskStatus) => {
+    setBusy(t.id); setErr(null); setInfo(null);
+    try {
+      const res = await setRequestTaskStatus(t.id, status);
+      // Notificar al cliente cuando se CIERRA un paso marcado para notificar.
+      if (status === 'hecha' && t.notify_client) {
+        const to = await clientEmail();
+        if (to) {
+          await sendEmail({
+            to,
+            subject: `SUMA · Avance de tu solicitud: ${t.title}`,
+            html: `<p>Hola,</p><p>Tu solicitud de RRHH avanzó: completamos el paso <strong>${t.title}</strong>.</p>
+                   <p>Progreso: ${res.done} de ${res.total} pasos.</p>
+                   <p>Gracias por confiar en SUMA.</p>`,
+          }).catch(() => undefined);
+        }
+      }
+      if (res.done === res.total && res.total > 0) setInfo('¡Proceso completado! La solicitud quedó finalizada.');
+      await load();
+      onChanged();
+    } catch (e: any) { setErr(e?.message || 'No se pudo actualizar la tarea.'); }
+    finally { setBusy(null); }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title={`Proceso · ${REQUEST_TYPE_LABEL[request.type]}`} size="lg">
+      <div className="p-6 space-y-4">
+        {err && <Alert type="error">{err}</Alert>}
+        {info && <Alert type="success">{info}</Alert>}
+
+        {/* Barra de progreso */}
+        <div>
+          <div className="flex justify-between text-xs text-gray-500 mb-1">
+            <span>Progreso del proceso</span><span>{done} / {tasks.length} ({pct}%)</span>
+          </div>
+          <div className="h-2 bg-gray-100 dark:bg-ink-700 rounded-full overflow-hidden">
+            <div className="h-full bg-suma-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+
+        {loading ? <div className="flex justify-center py-8"><Spinner /></div> : (
+          <div className="divide-y divide-gray-100 dark:divide-ink-border">
+            {tasks.length === 0 ? (
+              <p className="text-sm text-gray-500 py-4">Esta solicitud no tiene pasos de proceso.</p>
+            ) : tasks.map((t) => (
+              <div key={t.id} className="flex items-start justify-between gap-3 py-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <button
+                    disabled={!canEdit || busy === t.id}
+                    onClick={() => setStatus(t, t.status === 'hecha' ? 'pendiente' : 'hecha')}
+                    className={`mt-0.5 w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 ${
+                      t.status === 'hecha' ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-gray-300 dark:border-ink-border'
+                    } ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                    {t.status === 'hecha' && <Check className="w-3.5 h-3.5" />}
+                  </button>
+                  <div className="min-w-0">
+                    <p className={`text-sm font-medium ${t.status === 'hecha' ? 'line-through text-gray-400' : 'text-gray-900 dark:text-white'}`}>
+                      {t.position}. {t.title}
+                    </p>
+                    {t.description && <p className="text-xs text-gray-400">{t.description}</p>}
+                    {t.done_at && <p className="text-[11px] text-emerald-600">Completado {new Date(t.done_at).toLocaleDateString('es-CO')}</p>}
+                  </div>
+                </div>
+                {t.notify_client && <Badge variant="blue">avisa al cliente</Badge>}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="flex justify-end">
+          <Button variant="secondary" onClick={onClose}>Cerrar</Button>
         </div>
       </div>
     </Modal>

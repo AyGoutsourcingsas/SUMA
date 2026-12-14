@@ -5,13 +5,15 @@
 // como "entradas" para tener todo en un solo lugar).
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
-import { ListChecks, Plus, RefreshCw, Check, Trash2, LifeBuoy, Users } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ListChecks, Plus, RefreshCw, Check, LifeBuoy, Users, ArrowRight, Search } from 'lucide-react';
 import { Card, Button, Badge, Alert, Spinner, Field, SelectField, Modal, EmptyState, StatCard } from '@/components/ui';
 import {
-  fetchOpsTasks, createOpsTask, updateOpsTask, deleteOpsTask, fetchTickets,
+  fetchOpsTasks, createOpsTask, updateOpsTask, fetchTickets,
   type OpsTask, type OpsTaskStatus, type PqrsPriority,
 } from '@/services/ops';
 import { supabase } from '@/services/supabase';
+import { isArchived, type ArchiveView } from '@/lib/archive';
 
 interface UnifiedItem {
   id: string; kind: 'tarea' | 'pqrs' | 'rrhh'; title: string; detail?: string;
@@ -19,6 +21,7 @@ interface UnifiedItem {
 }
 
 export default function OpsTareas() {
+  const navigate = useNavigate();
   const [tasks, setTasks] = useState<OpsTask[]>([]);
   const [pqrsCount, setPqrsCount] = useState(0);
   const [rrhhItems, setRrhhItems] = useState<UnifiedItem[]>([]);
@@ -26,6 +29,8 @@ export default function OpsTareas() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
+  const [view, setView] = useState<ArchiveView>('activas');
+  const [query, setQuery] = useState('');
 
   const load = async () => {
     setLoading(true); setError(null);
@@ -55,6 +60,17 @@ export default function OpsTareas() {
     pqrs: pqrsCount,
     rrhh: rrhhItems.length,
   }), [tasks, pqrsCount, rrhhItems]);
+
+  // Tareas visibles según la vista (activas / finalizadas-archivo) y el buscador.
+  const visibleTasks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return tasks.filter((t) => {
+      const archived = isArchived(t.closed_at);
+      if (view === 'finalizadas' ? !archived : archived) return false;
+      if (q && !`${t.title} ${t.detail ?? ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [tasks, view, query]);
 
   if (loading) return <div className="page-container flex justify-center py-20"><Spinner size="lg" /></div>;
 
@@ -86,12 +102,32 @@ export default function OpsTareas() {
 
       {/* Mis tareas propias */}
       <Card className="mb-6">
-        <div className="px-4 py-3 border-b border-gray-100 dark:border-ink-border"><h3 className="font-semibold text-gray-900 dark:text-white">Tareas</h3></div>
-        {tasks.length === 0 ? (
-          <EmptyState icon={<ListChecks className="w-10 h-10" />} title="Sin tareas" description="Crea una tarea o espera las automáticas." />
+        <div className="px-4 py-3 border-b border-gray-100 dark:border-ink-border flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-semibold text-gray-900 dark:text-white">Tareas</h3>
+          <div className="flex items-center gap-2">
+            <div className="inline-flex p-1 rounded-lg bg-gray-100 dark:bg-ink-700 gap-1">
+              {(['activas', 'finalizadas'] as ArchiveView[]).map((v) => (
+                <button key={v} onClick={() => setView(v)}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${view === v ? 'bg-white dark:bg-ink-800 text-suma-700 dark:text-suma-300 shadow-card' : 'text-gray-500 dark:text-gray-400'}`}>
+                  {v === 'activas' ? 'Activas' : 'Finalizadas'}
+                </button>
+              ))}
+            </div>
+            <div className="relative">
+              <Search className="w-4 h-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar tarea…"
+                className="pl-8 pr-3 py-1.5 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 w-48" />
+            </div>
+          </div>
+        </div>
+        {view === 'finalizadas' && (
+          <p className="text-xs text-gray-400 px-4 pt-2">Tareas completadas hace 5 días o más, archivadas para consulta.</p>
+        )}
+        {visibleTasks.length === 0 ? (
+          <EmptyState icon={<ListChecks className="w-10 h-10" />} title={view === 'finalizadas' ? 'Sin tareas archivadas' : 'Sin tareas'} description={view === 'finalizadas' ? 'Aquí quedan las tareas completadas hace más de 5 días.' : 'Crea una tarea o espera las automáticas.'} />
         ) : (
           <div className="divide-y divide-gray-100 dark:divide-ink-border">
-            {tasks.map((t) => (
+            {visibleTasks.map((t) => (
               <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                 <div className="flex items-center gap-3 min-w-0">
                   <button onClick={() => toggle(t)} className={`w-4 h-4 rounded border-2 flex items-center justify-center ${t.status === 'hecha' ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-gray-300 dark:border-ink-border'}`}>
@@ -105,7 +141,10 @@ export default function OpsTareas() {
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {t.source && t.source !== 'manual' && <Badge variant="gray">{t.source}</Badge>}
                   {t.due_date && <span className="text-xs text-gray-400">{t.due_date}</span>}
-                  <button onClick={async () => { await deleteOpsTask(t.id); load(); }} className="p-1.5 text-gray-400 hover:text-red-600 rounded"><Trash2 className="w-4 h-4" /></button>
+                  {t.action_url && (
+                    <Button size="xs" variant="secondary" onClick={() => navigate(t.action_url!)}
+                      rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>Ir</Button>
+                  )}
                 </div>
               </div>
             ))}

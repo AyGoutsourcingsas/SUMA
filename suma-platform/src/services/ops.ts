@@ -99,10 +99,13 @@ export type OpsTaskStatus = 'pendiente' | 'en_progreso' | 'hecha';
 export interface OpsTask {
   id: string; title: string; detail: string | null; status: OpsTaskStatus;
   priority: PqrsPriority; due_date: string | null; source: string | null; created_at: string;
+  action_url?: string | null; company_id?: string | null; closed_at?: string | null;
 }
-/** Genera tareas automáticas idempotentes (SMLV del año, cobros del mes). */
+/** Genera tareas automáticas idempotentes (SMLV del año, cobros del mes,
+ *  cobros por empresa 3 días antes del corte). */
 export async function ensureAutoTasks(): Promise<void> {
   await supabase.rpc('ensure_auto_tasks').then(() => undefined, () => undefined);
+  await supabase.rpc('ensure_billing_tasks').then(() => undefined, () => undefined);
 }
 
 export async function fetchOpsTasks(): Promise<OpsTask[]> {
@@ -119,10 +122,8 @@ export async function updateOpsTask(id: string, patch: Partial<OpsTask>): Promis
   const { error } = await supabase.from('ops_tasks').update(patch).eq('id', id);
   if (error) throw error;
 }
-export async function deleteOpsTask(id: string): Promise<void> {
-  const { error } = await supabase.from('ops_tasks').delete().eq('id', id);
-  if (error) throw error;
-}
+// Nota: no exponemos borrado de tareas. Las tareas son información importante
+// (auditoría/seguimiento); se completan o reabren, no se eliminan.
 
 // ── Calendario ──
 export interface OpsEvent {
@@ -136,6 +137,84 @@ export async function fetchOpsEvents(fromISO?: string, toISO?: string): Promise<
   const { data, error } = await q;
   if (error) throw error;
   return (data ?? []) as OpsEvent[];
+}
+
+// Entrada unificada del calendario: un evento real o un "deadline" derivado
+// de una tarea, un PQRS o una solicitud RRHH. Los deadlines son de solo lectura.
+export type CalKind = 'reunion' | 'evento' | 'tarea' | 'pqrs' | 'rrhh' | 'recordatorio';
+
+export interface CalItem {
+  id: string;
+  kind: CalKind;
+  title: string;
+  description: string | null;
+  start: string;            // ISO
+  end: string | null;       // ISO
+  location: string | null;
+  meeting_url: string | null;
+  editable: boolean;        // true solo para eventos reales (ops_events)
+  link: string | null;      // ruta interna para "ir" al origen
+}
+
+// Clasifica un evento real por su contenido (reunión si tiene link/sala).
+function eventKind(e: OpsEvent): CalKind {
+  return e.meeting_url || e.location ? 'reunion' : 'evento';
+}
+
+/**
+ * Trae TODO lo que cae en un rango para pintar el calendario: eventos reales
+ * + deadlines de tareas (ops_tasks.due_date), PQRS (due_date) y solicitudes
+ * RRHH (date_from de vacaciones). Los deadlines no se editan desde aquí.
+ */
+export async function fetchCalendarItems(fromISO: string, toISO: string): Promise<CalItem[]> {
+  const fromDate = fromISO.slice(0, 10);
+  const toDate = toISO.slice(0, 10);
+
+  const rows = async (p: PromiseLike<{ data: unknown }>): Promise<any[]> => {
+    try { const { data } = await p; return (data as any[]) ?? []; } catch { return []; }
+  };
+
+  const [evs, tasks, tickets, hr] = await Promise.all([
+    fetchOpsEvents(fromISO, toISO).catch(() => [] as OpsEvent[]),
+    rows(supabase.from('ops_tasks').select('id,title,detail,due_date,status')
+      .gte('due_date', fromDate).lte('due_date', toDate).neq('status', 'hecha')),
+    rows(supabase.from('pqrs_tickets').select('id,ticket_no,subject,due_date,status')
+      .gte('due_date', fromDate).lte('due_date', toDate).not('status', 'in', '("resuelto","cerrado")')),
+    rows(supabase.from('hr_requests').select('id,type,date_from,detail,status')
+      .gte('date_from', fromDate).lte('date_from', toDate)),
+  ]);
+
+  const items: CalItem[] = [];
+
+  for (const e of evs as OpsEvent[]) {
+    items.push({
+      id: `ev-${e.id}`, kind: eventKind(e), title: e.title, description: e.description,
+      start: e.starts_at, end: e.ends_at, location: e.location, meeting_url: e.meeting_url,
+      editable: true, link: null,
+    });
+  }
+  for (const t of tasks as any[]) {
+    items.push({
+      id: `task-${t.id}`, kind: 'tarea', title: `Tarea: ${t.title}`, description: t.detail ?? null,
+      start: `${t.due_date}T09:00:00`, end: null, location: null, meeting_url: null,
+      editable: false, link: '/ops/tareas',
+    });
+  }
+  for (const t of tickets as any[]) {
+    items.push({
+      id: `pqrs-${t.id}`, kind: 'pqrs', title: `PQRS ${t.ticket_no}: ${t.subject}`, description: null,
+      start: `${t.due_date}T09:00:00`, end: null, location: null, meeting_url: null,
+      editable: false, link: '/ops/pqrs',
+    });
+  }
+  for (const r of hr as any[]) {
+    items.push({
+      id: `rrhh-${r.id}`, kind: 'rrhh', title: `RRHH: ${String(r.type).replace(/_/g, ' ')}`, description: r.detail ?? null,
+      start: `${r.date_from}T09:00:00`, end: null, location: null, meeting_url: null,
+      editable: false, link: null,
+    });
+  }
+  return items;
 }
 export async function createOpsEvent(input: Omit<OpsEvent, 'id'>): Promise<void> {
   const { error } = await supabase.from('ops_events').insert(input);

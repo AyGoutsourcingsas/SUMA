@@ -158,6 +158,7 @@ export interface Subscription {
   pay_offset_days?: number;
   reconnect_fee?: number;
   start_date?: string | null;
+  is_courtesy?: boolean;   // empresa de cortesía: exenta de cobro (migración 037)
 }
 
 /** Suscripción de una empresa (la propia, o cualquiera si superadmin). */
@@ -243,6 +244,18 @@ export async function setGraceDays(companyId: string, dias: number): Promise<voi
 /** Garantiza que la empresa tenga una suscripción (la crea si falta). */
 export async function ensureSubscription(companyId: string): Promise<void> {
   const { error } = await supabase.rpc('ensure_subscription', { p_company: companyId });
+  if (error) throw error;
+}
+
+/** Marca/desmarca una empresa como "de cortesía" (exenta de cobro). */
+export async function setCourtesy(companyId: string, value: boolean): Promise<void> {
+  const { error } = await supabase.rpc('set_courtesy', { p_company: companyId, p_value: value });
+  if (error) throw error;
+}
+
+/** Simula el pago de un cobro (sin pasar por Wompi) — para pruebas. */
+export async function simulatePayment(billingId: string): Promise<void> {
+  const { error } = await supabase.rpc('simulate_payment', { p_billing: billingId });
   if (error) throw error;
 }
 
