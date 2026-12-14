@@ -61,6 +61,7 @@ export interface HrRequest {
   billed: boolean;
   created_at: string;
   concept_id?: string | null;
+  closed_at?: string | null;
 }
 
 export type HrRequestInput = {
