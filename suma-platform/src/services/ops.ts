@@ -99,7 +99,7 @@ export type OpsTaskStatus = 'pendiente' | 'en_progreso' | 'hecha';
 export interface OpsTask {
   id: string; title: string; detail: string | null; status: OpsTaskStatus;
   priority: PqrsPriority; due_date: string | null; source: string | null; created_at: string;
-  action_url?: string | null; company_id?: string | null;
+  action_url?: string | null; company_id?: string | null; closed_at?: string | null;
 }
 /** Genera tareas automáticas idempotentes (SMLV del año, cobros del mes,
  *  cobros por empresa 3 días antes del corte). */
@@ -122,10 +122,8 @@ export async function updateOpsTask(id: string, patch: Partial<OpsTask>): Promis
   const { error } = await supabase.from('ops_tasks').update(patch).eq('id', id);
   if (error) throw error;
 }
-export async function deleteOpsTask(id: string): Promise<void> {
-  const { error } = await supabase.from('ops_tasks').delete().eq('id', id);
-  if (error) throw error;
-}
+// Nota: no exponemos borrado de tareas. Las tareas son información importante
+// (auditoría/seguimiento); se completan o reabren, no se eliminan.
 
 // ── Calendario ──
 export interface OpsEvent {

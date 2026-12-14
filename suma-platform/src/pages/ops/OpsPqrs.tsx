@@ -13,6 +13,8 @@ import {
 } from '@/services/ops';
 import { fetchCompanies, type AdminCompany } from '@/services/admin';
 import { sendEmail } from '@/services/email';
+import { isArchived } from '@/lib/archive';
+import { Search } from 'lucide-react';
 
 const STATUS_VARIANT: Record<PqrsStatus, 'blue' | 'yellow' | 'green' | 'gray'> = {
   abierto: 'blue', en_progreso: 'yellow', en_espera: 'yellow', resuelto: 'green', cerrado: 'gray',
@@ -27,7 +29,8 @@ export default function OpsPqrs() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'activos' | 'todos' | PqrsStatus>('activos');
+  const [filter, setFilter] = useState<'activos' | 'todos' | 'finalizadas' | PqrsStatus>('activos');
+  const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<PqrsTicket | null>(null);
   const [showNew, setShowNew] = useState(false);
 
@@ -41,11 +44,28 @@ export default function OpsPqrs() {
   };
   useEffect(() => { load(); }, []);
 
-  const filtered = useMemo(() => tickets.filter((t) => {
-    if (filter === 'todos') return true;
-    if (filter === 'activos') return t.status === 'abierto' || t.status === 'en_progreso' || t.status === 'en_espera';
-    return t.status === filter;
-  }), [tickets, filter]);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return tickets.filter((t) => {
+      const archived = isArchived(t.resolved_at);
+      // Vista "Finalizadas": SOLO los archivados (cerrados hace ≥5 días).
+      if (filter === 'finalizadas') {
+        if (!archived) return false;
+      } else {
+        // Las demás vistas ocultan los ya archivados (van al archivo).
+        if (archived) return false;
+        if (filter === 'activos') {
+          if (!(t.status === 'abierto' || t.status === 'en_progreso' || t.status === 'en_espera')) return false;
+        } else if (filter !== 'todos' && t.status !== filter) return false;
+      }
+      // Buscador: ticket, asunto, empresa, correo.
+      if (q) {
+        const hay = `${t.ticket_no} ${t.subject} ${t.company_name ?? ''} ${t.created_by_email ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [tickets, filter, query]);
 
   if (loading) return <div className="page-container flex justify-center py-20"><Spinner size="lg" /></div>;
 
@@ -65,12 +85,22 @@ export default function OpsPqrs() {
       {error && <Alert type="error" className="mb-4">{error}</Alert>}
       {info && <Alert type="success" className="mb-4">{info}</Alert>}
 
-      <div className="inline-flex p-1 rounded-xl bg-gray-100 dark:bg-ink-700 gap-1 mb-4 flex-wrap">
-        {([['activos', 'Activos'], ['abierto', 'Abiertos'], ['en_progreso', 'En progreso'], ['resuelto', 'Resueltos'], ['todos', 'Todos']] as [any, string][]).map(([k, label]) => (
-          <button key={k} onClick={() => setFilter(k)}
-            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${filter === k ? 'bg-white dark:bg-ink-800 text-suma-700 dark:text-suma-300 shadow-card' : 'text-gray-500 dark:text-gray-400'}`}>{label}</button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="inline-flex p-1 rounded-xl bg-gray-100 dark:bg-ink-700 gap-1 flex-wrap">
+          {([['activos', 'Activos'], ['abierto', 'Abiertos'], ['en_progreso', 'En progreso'], ['resuelto', 'Resueltos'], ['todos', 'Todos'], ['finalizadas', 'Finalizadas']] as [any, string][]).map(([k, label]) => (
+            <button key={k} onClick={() => setFilter(k)}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${filter === k ? 'bg-white dark:bg-ink-800 text-suma-700 dark:text-suma-300 shadow-card' : 'text-gray-500 dark:text-gray-400'}`}>{label}</button>
+          ))}
+        </div>
+        <div className="relative">
+          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ticket, asunto, empresa…"
+            className="pl-9 pr-3 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 w-64" />
+        </div>
       </div>
+      {filter === 'finalizadas' && (
+        <p className="text-xs text-gray-400 mb-3">Tickets cerrados hace 5 días o más. Quedan aquí archivados para consulta.</p>
+      )}
 
       <Card>
         {filtered.length === 0 ? (

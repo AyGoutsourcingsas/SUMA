@@ -14,6 +14,7 @@ import { useActiveCompanyId, useCanEdit, useIsSuperAdmin } from '@/store/AppStor
 import { formatCOP } from '@/config/brand';
 import { sendEmail } from '@/services/email';
 import { supabase } from '@/services/supabase';
+import { isArchived, type ArchiveView } from '@/lib/archive';
 import {
   fetchEmployees, createEmployee, updateEmployee, deleteEmployee,
   fetchHrRequests, createHrRequest, updateHrRequest, billHrRequest,
@@ -52,6 +53,8 @@ export default function RrhhModule() {
   const [requests, setRequests] = useState<HrRequest[]>([]);
   const [concepts, setConcepts] = useState<HrConcept[]>([]);
   const [processReq, setProcessReq] = useState<HrRequest | null>(null);   // ver checklist del proceso
+  const [reqView, setReqView] = useState<ArchiveView>('activas');          // activas / finalizadas (archivo)
+  const [reqQuery, setReqQuery] = useState('');
 
   // Empleado form
   const [showEmp, setShowEmp] = useState(false);
@@ -86,6 +89,20 @@ export default function RrhhModule() {
     activos: employees.filter((e) => e.status === 'activo').length,
     pendientes: requests.filter((r) => r.status === 'pendiente').length,
   }), [employees, requests]);
+
+  // Solicitudes visibles según vista (activas / archivo de finalizadas) + buscador.
+  const visibleRequests = useMemo(() => {
+    const q = reqQuery.trim().toLowerCase();
+    return requests.filter((r) => {
+      const archived = isArchived(r.closed_at);
+      if (reqView === 'finalizadas' ? !archived : archived) return false;
+      if (q) {
+        const hay = `${REQUEST_TYPE_LABEL[r.type]} ${r.employee_name ?? ''} ${r.detail ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [requests, reqView, reqQuery]);
 
   if (loading) return <div className="page-container flex justify-center py-20"><Spinner size="lg" /></div>;
 
@@ -234,9 +251,24 @@ export default function RrhhModule() {
         </>
       ) : (
         <>
-          {canEdit && <div className="mb-4"><Button onClick={() => setShowReq(true)} leftIcon={<Plus className="w-4 h-4" />}>Nueva solicitud</Button></div>}
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            {canEdit ? <Button onClick={() => setShowReq(true)} leftIcon={<Plus className="w-4 h-4" />}>Nueva solicitud</Button> : <span />}
+            <div className="flex items-center gap-2">
+              <div className="inline-flex p-1 rounded-lg bg-gray-100 dark:bg-ink-700 gap-1">
+                {(['activas', 'finalizadas'] as ArchiveView[]).map((v) => (
+                  <button key={v} onClick={() => setReqView(v)}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${reqView === v ? 'bg-white dark:bg-ink-800 text-suma-700 dark:text-suma-300 shadow-card' : 'text-gray-500 dark:text-gray-400'}`}>
+                    {v === 'activas' ? 'Activas' : 'Finalizadas'}
+                  </button>
+                ))}
+              </div>
+              <input value={reqQuery} onChange={(e) => setReqQuery(e.target.value)} placeholder="Buscar solicitud…"
+                className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 w-44" />
+            </div>
+          </div>
+          {reqView === 'finalizadas' && <p className="text-xs text-gray-400 mb-3">Solicitudes cerradas hace 5 días o más, archivadas para consulta.</p>}
           <Card>
-            {requests.length === 0 ? (
+            {visibleRequests.length === 0 ? (
               <EmptyState icon={<Inbox className="w-12 h-12" />} title="Sin solicitudes"
                 description="Aquí llegan vacaciones, desprendibles, certificados y afiliaciones a seguridad social." />
             ) : (
@@ -244,7 +276,7 @@ export default function RrhhModule() {
                 <table className="suma-table">
                   <thead><tr><th>Tipo</th><th>Empleado</th><th>Detalle</th><th>Estado</th><th>Acciones</th></tr></thead>
                   <tbody>
-                    {requests.map((r) => (
+                    {visibleRequests.map((r) => (
                       <tr key={r.id}>
                         <td className="font-medium">{REQUEST_TYPE_LABEL[r.type]}</td>
                         <td className="text-sm">{r.employee_name || '—'}</td>
