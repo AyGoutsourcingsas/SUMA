@@ -247,11 +247,14 @@ export async function ensureSubscription(companyId: string): Promise<void> {
   if (error) throw error;
 }
 
-// ── Previsualización y emisión de cobros (borrador → emitido) ──
-export interface BillingPreviewItem { desc: string; kind: string; amount: number }
+// ── Previsualización, aprobación y edición de cobros ──
+// Estados: borrador (no emitido, no aprobado) → aprobado (visto bueno, espera
+// el cron de las 8am) → emitido (visible para el cliente).
+export interface BillingPreviewItem { id: string; desc: string; kind: string; amount: number }
 export interface BillingPreviewRow {
   billing_id: string; company_id: string; company_name: string; total: number;
-  emitted: boolean; due_date: string | null; items: BillingPreviewItem[];
+  emitted: boolean; approved: boolean; send_date: string | null; due_date: string | null;
+  items: BillingPreviewItem[];
 }
 
 /** Previsualización de los cobros de un periodo (para la tabla editable). */
@@ -261,20 +264,30 @@ export async function fetchBillingPreview(period: string): Promise<BillingPrevie
   return (data ?? []) as BillingPreviewRow[];
 }
 
-/** Emite un cobro (lo hace visible para el cliente). */
-export async function emitBilling(billingId: string): Promise<void> {
-  const { error } = await supabase.rpc('emit_billing', { p_billing: billingId });
+/** Aprobar / retractar un cobro (visto bueno). El envío real lo hace el cron 8am. */
+export async function approveBilling(billingId: string, value: boolean): Promise<void> {
+  const { error } = await supabase.rpc('approve_billing', { p_billing: billingId, p_value: value });
   if (error) throw error;
 }
 
-/** Emite todos los cobros en borrador de un periodo. Devuelve cuántos emitió. */
-export async function emitPeriod(period: string): Promise<number> {
-  const { data, error } = await supabase.rpc('emit_period', { p_period: period });
+/** Agregar o editar una línea de un cobro (solo no emitido). */
+export async function upsertBillingItem(input: {
+  billingId: string; itemId?: string | null; desc: string; qty: number; unitPrice: number;
+}): Promise<void> {
+  const { error } = await supabase.rpc('upsert_billing_item', {
+    p_billing: input.billingId, p_item: input.itemId ?? null,
+    p_desc: input.desc, p_qty: input.qty, p_unit_price: input.unitPrice,
+  });
   if (error) throw error;
-  return (data as number) ?? 0;
 }
 
-/** Respaldo sin cron: emite automáticamente los cobros cuya fecha ya pasó. */
+/** Eliminar una línea de un cobro (solo no emitido). */
+export async function deleteBillingItem(itemId: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_billing_item', { p_item: itemId });
+  if (error) throw error;
+}
+
+/** Respaldo: emite los aprobados vencidos + no aprobados vencidos (lo mismo que el cron). */
 export async function autoEmitDueBillings(): Promise<number> {
   const { data, error } = await supabase.rpc('auto_emit_due_billings', {});
   if (error) return 0;

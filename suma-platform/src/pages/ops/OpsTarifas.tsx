@@ -5,11 +5,12 @@
 // ============================================================
 import { useEffect, useState } from 'react';
 import { Tag, Plus, Trash2, Save, RefreshCw, Receipt } from 'lucide-react';
-import { Card, CardHeader, CardBody, Button, Alert, Spinner, Field, Badge } from '@/components/ui';
+import { Card, CardHeader, CardBody, Button, Alert, Spinner, Field, Badge, Modal } from '@/components/ui';
 import {
   fetchModulePrices, updateModulePrice,
   fetchAllChargeConcepts, upsertChargeConcept, deleteChargeConcept, generateBillings,
-  fetchBillingPreview, emitBilling, emitPeriod, autoEmitDueBillings,
+  fetchBillingPreview, approveBilling, autoEmitDueBillings,
+  upsertBillingItem, deleteBillingItem,
   type ModulePrice, type ChargeConcept, type BillingPreviewRow,
 } from '@/services/modules/cobros';
 import { formatCOP } from '@/config/brand';
@@ -113,17 +114,22 @@ function GenerateBillingsCard({ setError, setInfo }: {
     finally { setBusy(false); }
   };
 
-  const emitOne = async (id: string) => {
-    try { await emitBilling(id); setInfo('Cobro emitido. Ya es visible para el cliente.'); await loadPreview(loadedPeriod); }
-    catch (e: any) { setError(e?.message); }
-  };
-  const emitAll = async () => {
-    if (!confirm(`¿Emitir TODOS los cobros en borrador de ${loadedPeriod}? Quedarán visibles para los clientes.`)) return;
-    try { const n = await emitPeriod(loadedPeriod); setInfo(`${n} cobros emitidos.`); await loadPreview(loadedPeriod); }
-    catch (e: any) { setError(e?.message); }
+  const [editing, setEditing] = useState<BillingPreviewRow | null>(null);
+
+  const approve = async (r: BillingPreviewRow, value: boolean) => {
+    try {
+      await approveBilling(r.billing_id, value);
+      setInfo(value
+        ? `Cobro de ${r.company_name} APROBADO. Se enviará automáticamente a las 8am de su fecha de envío.`
+        : `Aprobación retirada: ${r.company_name} vuelve a borrador.`);
+      await loadPreview(loadedPeriod);
+    } catch (e: any) { setError(e?.message); }
   };
 
-  const borradores = rows.filter((r) => !r.emitted).length;
+  const estado = (r: BillingPreviewRow) =>
+    r.emitted ? { label: 'Emitido', variant: 'green' as const }
+    : r.approved ? { label: 'Aprobado', variant: 'blue' as const }
+    : { label: 'Borrador', variant: 'yellow' as const };
 
   return (
     <Card className="mb-6">
@@ -132,9 +138,9 @@ function GenerateBillingsCard({ setError, setInfo }: {
       </CardHeader>
       <CardBody>
         <p className="text-sm text-gray-500 mb-4">
-          Prepara las cuentas de cobro del periodo en <strong>borrador</strong> (el cliente NO las ve aún). Revísalas y
-          <strong> emítelas</strong> para que el cliente las reciba. Si no las emites, se envían solas el día siguiente a su
-          fecha de emisión. Las empresas de <strong>cortesía</strong> se omiten.
+          Prepara las cuentas de cobro del periodo en <strong>borrador</strong> (el cliente NO las ve). Puedes <strong>editar</strong>
+          cada una y luego <strong>aprobarla</strong>. El envío al cliente ocurre <strong>a las 8:00 a.m. de su fecha de envío</strong>
+          (lo hace el sistema). Si no apruebas, igual se envía esa mañana. Mientras no llegue esa hora, puedes retractar. Las de <strong>cortesía</strong> se omiten.
         </p>
         <div className="flex items-end gap-2 flex-wrap mb-4">
           <div>
@@ -146,13 +152,9 @@ function GenerateBillingsCard({ setError, setInfo }: {
           <Button variant="secondary" onClick={() => loadPreview(period)} loading={loadingPrev}>Ver previsualización</Button>
         </div>
 
-        {/* Previsualización: aparece tras preparar o ver. Muestra mensaje si está vacía. */}
         {loadedPeriod && (
           <>
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-sm font-semibold text-gray-900 dark:text-white">Previsualización · {loadedPeriod}</p>
-              {borradores > 0 && <Button size="sm" onClick={emitAll}>Emitir todos ({borradores})</Button>}
-            </div>
+            <p className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Previsualización · {loadedPeriod}</p>
             {rows.length === 0 ? (
               <p className="text-sm text-gray-500 py-4 border-t border-gray-100 dark:border-ink-border">
                 No hay cobros preparados para {loadedPeriod}. Pulsa <strong>Preparar cobros</strong> para generarlos.
@@ -160,30 +162,115 @@ function GenerateBillingsCard({ setError, setInfo }: {
             ) : (
               <div className="overflow-x-auto">
                 <table className="suma-table">
-                  <thead><tr><th>Empresa</th><th>Detalle</th><th>Total</th><th>Estado</th><th></th></tr></thead>
+                  <thead><tr><th>Empresa</th><th>Detalle</th><th>Total</th><th>Envío</th><th>Estado</th><th>Acción</th></tr></thead>
                   <tbody>
-                    {rows.map((r) => (
-                      <tr key={r.billing_id}>
-                        <td className="font-semibold text-gray-900 dark:text-white">{r.company_name}</td>
-                        <td className="text-xs text-gray-500">
-                          {r.items.length === 0 ? '—' : r.items.map((it, i) => (
-                            <span key={i} className="block">{it.desc}: {formatCOP(it.amount)}{it.kind === 'extra' ? ' (extra)' : ''}</span>
-                          ))}
-                        </td>
-                        <td className="font-mono text-sm">{formatCOP(r.total)}</td>
-                        <td><Badge variant={r.emitted ? 'green' : 'yellow'}>{r.emitted ? 'Emitido' : 'Borrador'}</Badge></td>
-                        <td>{!r.emitted && <Button size="xs" onClick={() => emitOne(r.billing_id)}>Emitir</Button>}</td>
-                      </tr>
-                    ))}
+                    {rows.map((r) => {
+                      const st = estado(r);
+                      return (
+                        <tr key={r.billing_id}>
+                          <td className="font-semibold text-gray-900 dark:text-white">{r.company_name}</td>
+                          <td className="text-xs text-gray-500">
+                            {r.items.length === 0 ? '—' : r.items.map((it) => (
+                              <span key={it.id} className="block">{it.desc}: {formatCOP(it.amount)}{it.kind === 'extra' ? ' (extra)' : ''}</span>
+                            ))}
+                          </td>
+                          <td className="font-mono text-sm">{formatCOP(r.total)}</td>
+                          <td className="text-xs text-gray-500">{r.send_date ? `${r.send_date} 8am` : '—'}</td>
+                          <td><Badge variant={st.variant}>{st.label}</Badge></td>
+                          <td>
+                            <div className="flex items-center gap-1.5">
+                              {!r.emitted && (
+                                <button onClick={() => setEditing(r)} className="p-1.5 text-gray-400 hover:text-suma-600 rounded" title="Editar líneas"><Save className="w-4 h-4" /></button>
+                              )}
+                              {!r.emitted && !r.approved && <Button size="xs" onClick={() => approve(r, true)}>Aprobar</Button>}
+                              {!r.emitted && r.approved && <Button size="xs" variant="ghost" onClick={() => approve(r, false)}>Retractar</Button>}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
-            <p className="text-xs text-gray-400 mt-2">Para ajustar montos usa el panel de cada empresa (cobro extra / desmarcar). Aquí emites cuando esté todo correcto.</p>
+            <p className="text-xs text-gray-400 mt-2">
+              <strong>Borrador:</strong> solo tú lo ves. <strong>Aprobado:</strong> tu visto bueno; se envía a las 8am de su fecha.
+              <strong> Emitido:</strong> ya visible para el cliente. Editar solo está disponible antes de emitir.
+            </p>
           </>
         )}
       </CardBody>
+
+      {editing && (
+        <EditBillingModal row={editing}
+          onClose={() => setEditing(null)}
+          onSaved={async () => { setEditing(null); await loadPreview(loadedPeriod); }}
+          setError={setError} />
+      )}
     </Card>
+  );
+}
+
+// Editor de líneas de un cobro (en Tarifas, sin salir). Agrega/edita/borra
+// conceptos y recalcula el total. Solo sobre cobros no emitidos.
+function EditBillingModal({ row, onClose, onSaved, setError }: {
+  row: BillingPreviewRow; onClose: () => void; onSaved: () => void; setError: (s: string | null) => void;
+}) {
+  const [items, setItems] = useState(row.items);
+  const [newDesc, setNewDesc] = useState('');
+  const [newAmount, setNewAmount] = useState(0);
+  const [saving, setSaving] = useState(false);
+
+  const addItem = async () => {
+    if (!newDesc.trim()) { setError('Escribe la descripción del concepto.'); return; }
+    setSaving(true); setError(null);
+    try {
+      await upsertBillingItem({ billingId: row.billing_id, desc: newDesc.trim(), qty: 1, unitPrice: newAmount });
+      setNewDesc(''); setNewAmount(0);
+      // Recarga local: volvemos a pedir la previsualización del periodo via onSaved al cerrar;
+      // aquí actualizamos optimista agregando la línea.
+      setItems((prev) => [...prev, { id: 'tmp-' + Date.now(), desc: newDesc.trim(), kind: 'extra', amount: newAmount }]);
+    } catch (e: any) { setError(e?.message); } finally { setSaving(false); }
+  };
+
+  const removeItem = async (id: string) => {
+    if (id.startsWith('tmp-')) { setItems((p) => p.filter((x) => x.id !== id)); return; }
+    setSaving(true); setError(null);
+    try { await deleteBillingItem(id); setItems((p) => p.filter((x) => x.id !== id)); }
+    catch (e: any) { setError(e?.message); } finally { setSaving(false); }
+  };
+
+  const total = items.reduce((s, it) => s + (it.amount || 0), 0);
+
+  return (
+    <Modal isOpen onClose={onClose} title={`Editar cobro · ${row.company_name}`} size="lg">
+      <div className="p-6 space-y-4">
+        <p className="text-sm text-gray-500">Agrega, edita o quita conceptos. El total se recalcula automáticamente.</p>
+        <div className="divide-y divide-gray-100 dark:divide-ink-border">
+          {items.length === 0 ? <p className="text-sm text-gray-500 py-2">Sin líneas.</p> : items.map((it) => (
+            <div key={it.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span className="text-gray-800 dark:text-gray-200">{it.desc} {it.kind === 'extra' ? <span className="text-xs text-gray-400">(extra)</span> : <span className="text-xs text-gray-400">(módulo)</span>}</span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono">{formatCOP(it.amount)}</span>
+                {it.kind === 'extra' && (
+                  <button onClick={() => removeItem(it.id)} className="p-1 text-gray-400 hover:text-red-600 rounded"><Trash2 className="w-4 h-4" /></button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-end gap-2 border-t border-gray-100 dark:border-ink-border pt-4">
+          <Field label="Nuevo concepto" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Ej. Ajuste / descuento" className="flex-1" />
+          <Field label="Valor (COP)" type="number" value={newAmount} onChange={(e) => setNewAmount(Number(e.target.value))} className="w-36" />
+          <Button onClick={addItem} loading={saving} leftIcon={<Plus className="w-4 h-4" />}>Agregar</Button>
+        </div>
+        <div className="flex justify-between items-center bg-gray-50 dark:bg-ink-700 rounded-lg px-4 py-2">
+          <span className="text-sm text-gray-500">Total</span>
+          <span className="font-bold text-suma-700 dark:text-suma-300">{formatCOP(total)}</span>
+        </div>
+        <div className="flex justify-end"><Button onClick={onSaved}>Listo</Button></div>
+      </div>
+    </Modal>
   );
 }
 
