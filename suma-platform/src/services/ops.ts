@@ -139,6 +139,8 @@ export async function ensureAutoTasks(): Promise<void> {
   await supabase.rpc('ensure_billing_tasks').then(() => undefined, () => undefined);
   // Recordatorio anual de SMLV en el portal de cada empresa (no en ops).
   await supabase.rpc('ensure_company_year_tasks').then(() => undefined, () => undefined);
+  // Tareas de aprobación de cobro (cuando entra la ventana: send_date - 1).
+  await supabase.rpc('ensure_approval_tasks').then(() => undefined, () => undefined);
 }
 
 export async function fetchOpsTasks(): Promise<OpsTask[]> {
