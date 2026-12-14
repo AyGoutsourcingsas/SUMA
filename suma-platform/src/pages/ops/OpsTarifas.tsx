@@ -132,6 +132,15 @@ function GenerateBillingsCard({ setError, setInfo }: {
     : r.approved ? { label: 'Aprobado', variant: 'blue' as const }
     : { label: 'Borrador', variant: 'yellow' as const };
 
+  // Solo se puede aprobar desde 1 día antes de la fecha de envío (send_date).
+  // Antes de eso, el botón queda bloqueado para no aprobar por error algo lejano.
+  const approvalInfo = (r: BillingPreviewRow): { can: boolean; from: string | null } => {
+    if (!r.send_date) return { can: true, from: null };
+    const from = new Date(r.send_date); from.setDate(from.getDate() - 1); from.setHours(0, 0, 0, 0);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    return { can: today.getTime() >= from.getTime(), from: from.toLocaleDateString('es-CO') };
+  };
+
   return (
     <Card className="mb-6">
       <CardHeader>
@@ -182,7 +191,12 @@ function GenerateBillingsCard({ setError, setInfo }: {
                               {!r.emitted && (
                                 <button onClick={() => setEditing(r)} className="p-1.5 text-gray-400 hover:text-suma-600 rounded" title="Editar cobro"><Pencil className="w-4 h-4" /></button>
                               )}
-                              {!r.emitted && !r.approved && <Button size="xs" onClick={() => approve(r, true)}>Aprobar</Button>}
+                              {!r.emitted && !r.approved && (() => {
+                                const a = approvalInfo(r);
+                                return a.can
+                                  ? <Button size="xs" onClick={() => approve(r, true)}>Aprobar</Button>
+                                  : <span className="text-[11px] text-gray-400" title={`Podrás aprobar desde el ${a.from}`}>Aprobar desde {a.from}</span>;
+                              })()}
                               {!r.emitted && r.approved && <Button size="xs" variant="ghost" onClick={() => approve(r, false)}>Retractar</Button>}
                             </div>
                           </td>
