@@ -27,6 +27,8 @@ export default function OpsDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('todas');
+  const [revRange, setRevRange] = useState<3 | 6 | 12 | 0>(6);   // 0 = todos
+  const [modTop, setModTop] = useState<5 | 10 | 0>(0);           // 0 = todos
   const tableRef = useRef<HTMLDivElement>(null);
 
   // Al hacer clic en un KPI de empresas: filtra la tabla y baja hasta ella.
@@ -49,8 +51,15 @@ export default function OpsDashboard() {
 
   if (loading) return <div className="page-container flex justify-center py-20"><Spinner size="lg" /></div>;
 
-  const maxRev = Math.max(1, ...revenue.map((r) => r.total));
-  const maxMod = Math.max(1, ...modules.map((m) => m.empresas));
+  // Ingresos filtrados por rango de meses (toma los últimos N).
+  const filteredRevenue = revRange === 0 ? revenue : revenue.slice(-revRange);
+  // Módulos: ranking recortado a top-N (0 = todos).
+  const sortedModules = [...modules].sort((a, b) => b.empresas - a.empresas);
+  const filteredModules = modTop === 0 ? sortedModules : sortedModules.slice(0, modTop);
+
+  const maxRev = Math.max(1, ...filteredRevenue.map((r) => r.total));
+  const maxMod = Math.max(1, ...filteredModules.map((m) => m.empresas));
+  const totalRevShown = filteredRevenue.reduce((s, r) => s + r.total, 0);
 
   // Empresas visibles según el filtro de estado activo.
   const filteredCompanies = statusFilter === 'todas'
@@ -107,11 +116,26 @@ export default function OpsDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         {/* Ingresos por mes */}
         <Card>
-          <CardHeader><h3 className="font-semibold text-gray-900 dark:text-white">Ingresos por mes (pagados)</h3></CardHeader>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-gray-900 dark:text-white">Ingresos por mes (pagados)</h3>
+              <div className="flex items-center gap-1">
+                {([3, 6, 12, 0] as const).map((n) => (
+                  <button key={n} onClick={() => setRevRange(n)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                      revRange === n ? 'bg-suma-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-ink-700 dark:text-gray-300'
+                    }`}>
+                    {n === 0 ? 'Todos' : `${n}m`}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">Total mostrado: <span className="font-mono text-gray-600 dark:text-gray-300">{formatCOP(totalRevShown)}</span></p>
+          </CardHeader>
           <CardBody>
-            {revenue.length === 0 ? <p className="text-sm text-gray-500">Aún no hay pagos registrados.</p> : (
+            {filteredRevenue.length === 0 ? <p className="text-sm text-gray-500">Aún no hay pagos registrados.</p> : (
               <div className="space-y-2">
-                {revenue.map((r) => (
+                {filteredRevenue.map((r) => (
                   <div key={r.period} className="flex items-center gap-3">
                     <span className="text-xs text-gray-500 w-16">{r.period}</span>
                     <div className="flex-1 h-5 bg-gray-100 dark:bg-ink-700 rounded overflow-hidden">
@@ -127,11 +151,25 @@ export default function OpsDashboard() {
 
         {/* Módulos más vendidos */}
         <Card>
-          <CardHeader><h3 className="font-semibold text-gray-900 dark:text-white">Módulos más vendidos</h3></CardHeader>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-gray-900 dark:text-white">Módulos más vendidos</h3>
+              <div className="flex items-center gap-1">
+                {([5, 10, 0] as const).map((n) => (
+                  <button key={n} onClick={() => setModTop(n)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                      modTop === n ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-ink-700 dark:text-gray-300'
+                    }`}>
+                    {n === 0 ? 'Todos' : `Top ${n}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </CardHeader>
           <CardBody>
-            {modules.length === 0 ? <p className="text-sm text-gray-500">Sin módulos activos.</p> : (
+            {filteredModules.length === 0 ? <p className="text-sm text-gray-500">Sin módulos activos.</p> : (
               <div className="space-y-2">
-                {modules.map((m) => (
+                {filteredModules.map((m) => (
                   <div key={m.module_id} className="flex items-center gap-3">
                     <span className="text-xs text-gray-600 dark:text-gray-300 w-28 truncate">{m.name}</span>
                     <div className="flex-1 h-5 bg-gray-100 dark:bg-ink-700 rounded overflow-hidden">
