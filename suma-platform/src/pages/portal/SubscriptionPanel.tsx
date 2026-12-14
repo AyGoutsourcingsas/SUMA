@@ -324,6 +324,9 @@ function ExtraChargeModal({ companyId, onClose, onDone }: {
   const [qty, setQty] = useState(1);
   const [unitPrice, setUnitPrice] = useState(0);
   const [mode, setMode] = useState<'independiente' | 'sumar'>('independiente');
+  const [targetPeriod, setTargetPeriod] = useState(() => {
+    const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -347,7 +350,7 @@ function ExtraChargeModal({ companyId, onClose, onDone }: {
     const description = qty > 1 ? `${name} (x${qty})` : name;
     setSaving(true); setErr(null);
     try {
-      await createExtraCharge({ companyId, description, amount: total, mode });
+      await createExtraCharge({ companyId, description, amount: total, mode, period: mode === 'sumar' ? targetPeriod : undefined });
       onDone();
     } catch (e: any) { setErr(e?.message || 'No se pudo generar el cobro.'); } finally { setSaving(false); }
   };
@@ -376,10 +379,20 @@ function ExtraChargeModal({ companyId, onClose, onDone }: {
           <span className="text-gray-500">Total ({qty} × {formatCOP(unitPrice)})</span>
           <span className="font-bold text-suma-700 dark:text-suma-300">{formatCOP(total)}</span>
         </div>
-        <SelectField label="Cómo cobrarlo" value={mode} onChange={(e) => setMode(e.target.value as 'independiente' | 'sumar')}>
-          <option value="independiente">Cobro independiente (lo paga aparte)</option>
-          <option value="sumar">Sumar al cobro del mes actual</option>
-        </SelectField>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <SelectField label="Cómo cobrarlo" value={mode} onChange={(e) => setMode(e.target.value as 'independiente' | 'sumar')}>
+            <option value="independiente">Cobro independiente (lo paga aparte)</option>
+            <option value="sumar">Sumar al periodo seleccionado</option>
+          </SelectField>
+          {mode === 'sumar' && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Periodo al que se suma</label>
+              <input type="month" value={targetPeriod} onChange={(e) => setTargetPeriod(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700" />
+              <p className="text-[11px] text-gray-400 mt-1">Si ese cobro aún no existe, el cargo queda en espera y se suma cuando lo generes.</p>
+            </div>
+          )}
+        </div>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button onClick={save} loading={saving} leftIcon={<Plus className="w-4 h-4" />}>Generar cobro</Button>
