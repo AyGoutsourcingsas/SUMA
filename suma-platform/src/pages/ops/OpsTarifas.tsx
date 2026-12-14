@@ -83,6 +83,7 @@ function GenerateBillingsCard({ setError, setInfo }: {
 }) {
   const [period, setPeriod] = useState(currentPeriod());
   const [busy, setBusy] = useState(false);
+  const [loadingPrev, setLoadingPrev] = useState(false);
   const [rows, setRows] = useState<BillingPreviewRow[]>([]);
   const [loadedPeriod, setLoadedPeriod] = useState('');
 
@@ -90,18 +91,25 @@ function GenerateBillingsCard({ setError, setInfo }: {
   useEffect(() => { autoEmitDueBillings().catch(() => 0); }, []);
 
   const loadPreview = async (p: string) => {
-    try { setRows(await fetchBillingPreview(p)); setLoadedPeriod(p); }
-    catch (e: any) { setError(e?.message || 'No se pudo cargar la previsualización.'); }
+    if (!/^\d{4}-\d{2}$/.test(p)) { setError('Elige un mes válido.'); return; }
+    setLoadingPrev(true); setError(null);
+    try {
+      const data = await fetchBillingPreview(p);
+      setRows(data); setLoadedPeriod(p);
+      if (data.length === 0) setInfo(`No hay cobros del periodo ${p}. Usa "Preparar cobros" para generarlos.`);
+    } catch (e: any) {
+      setError('No se pudo cargar la previsualización. Verifica que aplicaste la migración 041 en Supabase. Detalle: ' + (e?.message || e));
+    } finally { setLoadingPrev(false); }
   };
 
   const generate = async () => {
-    if (!/^\d{4}-\d{2}$/.test(period)) { setError('Periodo inválido. Usa el formato AAAA-MM.'); return; }
+    if (!/^\d{4}-\d{2}$/.test(period)) { setError('Elige un mes válido.'); return; }
     setBusy(true); setError(null); setInfo(null);
     try {
       const res = await generateBillings(period);
       setInfo(`Periodo ${res.periodo}: ${res.creados} cobros preparados (borrador), ${res.omitidos} ya existían o eran cortesía. Revísalos abajo y emítelos.`);
       await loadPreview(period);
-    } catch (e: any) { setError(e?.message || 'No se pudieron generar los cobros.'); }
+    } catch (e: any) { setError('No se pudieron generar los cobros. ¿Aplicaste la migración 041? Detalle: ' + (e?.message || e)); }
     finally { setBusy(false); }
   };
 
@@ -129,37 +137,48 @@ function GenerateBillingsCard({ setError, setInfo }: {
           fecha de emisión. Las empresas de <strong>cortesía</strong> se omiten.
         </p>
         <div className="flex items-end gap-2 flex-wrap mb-4">
-          <Field label="Periodo (AAAA-MM)" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="2026-01" className="w-40" />
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mes a cobrar</label>
+            <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700" />
+          </div>
           <Button onClick={generate} loading={busy} leftIcon={<Receipt className="w-4 h-4" />}>Preparar cobros</Button>
-          <Button variant="secondary" onClick={() => loadPreview(period)}>Ver previsualización</Button>
+          <Button variant="secondary" onClick={() => loadPreview(period)} loading={loadingPrev}>Ver previsualización</Button>
         </div>
 
-        {rows.length > 0 && (
+        {/* Previsualización: aparece tras preparar o ver. Muestra mensaje si está vacía. */}
+        {loadedPeriod && (
           <>
             <div className="flex items-center justify-between mb-2">
               <p className="text-sm font-semibold text-gray-900 dark:text-white">Previsualización · {loadedPeriod}</p>
               {borradores > 0 && <Button size="sm" onClick={emitAll}>Emitir todos ({borradores})</Button>}
             </div>
-            <div className="overflow-x-auto">
-              <table className="suma-table">
-                <thead><tr><th>Empresa</th><th>Detalle</th><th>Total</th><th>Estado</th><th></th></tr></thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.billing_id}>
-                      <td className="font-semibold text-gray-900 dark:text-white">{r.company_name}</td>
-                      <td className="text-xs text-gray-500">
-                        {r.items.length === 0 ? '—' : r.items.map((it, i) => (
-                          <span key={i} className="block">{it.desc}: {formatCOP(it.amount)}{it.kind === 'extra' ? ' (extra)' : ''}</span>
-                        ))}
-                      </td>
-                      <td className="font-mono text-sm">{formatCOP(r.total)}</td>
-                      <td><Badge variant={r.emitted ? 'green' : 'yellow'}>{r.emitted ? 'Emitido' : 'Borrador'}</Badge></td>
-                      <td>{!r.emitted && <Button size="xs" onClick={() => emitOne(r.billing_id)}>Emitir</Button>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {rows.length === 0 ? (
+              <p className="text-sm text-gray-500 py-4 border-t border-gray-100 dark:border-ink-border">
+                No hay cobros preparados para {loadedPeriod}. Pulsa <strong>Preparar cobros</strong> para generarlos.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="suma-table">
+                  <thead><tr><th>Empresa</th><th>Detalle</th><th>Total</th><th>Estado</th><th></th></tr></thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.billing_id}>
+                        <td className="font-semibold text-gray-900 dark:text-white">{r.company_name}</td>
+                        <td className="text-xs text-gray-500">
+                          {r.items.length === 0 ? '—' : r.items.map((it, i) => (
+                            <span key={i} className="block">{it.desc}: {formatCOP(it.amount)}{it.kind === 'extra' ? ' (extra)' : ''}</span>
+                          ))}
+                        </td>
+                        <td className="font-mono text-sm">{formatCOP(r.total)}</td>
+                        <td><Badge variant={r.emitted ? 'green' : 'yellow'}>{r.emitted ? 'Emitido' : 'Borrador'}</Badge></td>
+                        <td>{!r.emitted && <Button size="xs" onClick={() => emitOne(r.billing_id)}>Emitir</Button>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <p className="text-xs text-gray-400 mt-2">Para ajustar montos usa el panel de cada empresa (cobro extra / desmarcar). Aquí emites cuando esté todo correcto.</p>
           </>
         )}
