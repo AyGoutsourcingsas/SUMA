@@ -43,6 +43,7 @@ import OpsTarifas from '@/pages/ops/OpsTarifas';
 import OpsPqrs from '@/pages/ops/OpsPqrs';
 import OpsTareas from '@/pages/ops/OpsTareas';
 import OpsCalendario from '@/pages/ops/OpsCalendario';
+import OpsRrhh from '@/pages/ops/OpsRrhh';
 import OpsSeguridad from '@/pages/ops/OpsSeguridad';
 
 // Guard de ruta privada (portal de empresa).
@@ -249,6 +250,7 @@ export default function App() {
           <Route path="tareas" element={<OpsTareas />} />
           <Route path="calendario" element={<OpsCalendario />} />
           <Route path="solicitudes" element={<OpsConsole />} />
+          <Route path="rrhh" element={<OpsRrhh />} />
           <Route path="seguridad" element={<OpsSeguridad />} />
         </Route>
 

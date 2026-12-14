@@ -13,7 +13,8 @@ import { formatCOP } from '@/config/brand';
 import { downloadAsExcel } from '@/lib/excelExport';
 import {
   fetchDashboardSummary, fetchRevenueByMonth, fetchModulesSold, fetchCompaniesStatus,
-  type DashboardSummary, type CompanyStatusRow,
+  fetchPaidBillings, fetchCompanyModules,
+  type DashboardSummary, type CompanyStatusRow, type PaidBillingRow, type CompanyModuleRow,
 } from '@/services/ops';
 
 // Mapea un KPI clicable al estado de suscripción que filtra en la tabla.
@@ -27,9 +28,18 @@ export default function OpsDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('todas');
-  const [revRange, setRevRange] = useState<3 | 6 | 12 | 0>(6);   // 0 = todos
   const [modTop, setModTop] = useState<5 | 10 | 0>(0);           // 0 = todos
   const tableRef = useRef<HTMLDivElement>(null);
+
+  // Datos granulares para filtros tipo Power BI.
+  const [paid, setPaid] = useState<PaidBillingRow[]>([]);
+  const [compMods, setCompMods] = useState<CompanyModuleRow[]>([]);
+  // Filtros: empresa y rango de fechas (periodos YYYY-MM).
+  const [companyFilter, setCompanyFilter] = useState('');     // '' = todas
+  const [fromPeriod, setFromPeriod] = useState('');           // '' = sin límite
+  const [toPeriod, setToPeriod] = useState('');
+  // Cruce clicable: al tocar un mes o un módulo, se muestra el detalle.
+  const [drill, setDrill] = useState<{ kind: 'mes' | 'modulo'; key: string; label: string } | null>(null);
 
   // Al hacer clic en un KPI de empresas: filtra la tabla y baja hasta ella.
   const applyFilter = (f: StatusFilter) => {
@@ -40,10 +50,12 @@ export default function OpsDashboard() {
   const load = async () => {
     setLoading(true); setError(null);
     try {
-      const [s, r, m, c] = await Promise.all([
+      const [s, r, m, c, pb, cm] = await Promise.all([
         fetchDashboardSummary(), fetchRevenueByMonth(), fetchModulesSold(), fetchCompaniesStatus(),
+        fetchPaidBillings().catch(() => []), fetchCompanyModules().catch(() => []),
       ]);
       setSummary(s); setRevenue([...r].reverse()); setModules(m); setCompanies(c);
+      setPaid(pb); setCompMods(cm);
     } catch (e: any) { setError(e?.message || 'No se pudo cargar el dashboard. ¿Aplicaste las migraciones 034 y 035?'); }
     finally { setLoading(false); }
   };
@@ -51,15 +63,50 @@ export default function OpsDashboard() {
 
   if (loading) return <div className="page-container flex justify-center py-20"><Spinner size="lg" /></div>;
 
-  // Ingresos filtrados por rango de meses (toma los últimos N).
-  const filteredRevenue = revRange === 0 ? revenue : revenue.slice(-revRange);
-  // Módulos: ranking recortado a top-N (0 = todos).
-  const sortedModules = [...modules].sort((a, b) => b.empresas - a.empresas);
+  // Lista de empresas para el selector (desde la tabla de estado).
+  const companyOptions = companies.map((c) => ({ id: c.company_id, name: c.name }));
+
+  // ¿Un periodo (YYYY-MM) cae dentro del rango elegido?
+  const inRange = (period: string) =>
+    (!fromPeriod || period >= fromPeriod) && (!toPeriod || period <= toPeriod);
+
+  // Pagos filtrados por empresa + rango de fechas.
+  const paidFiltered = paid.filter((p) =>
+    (!companyFilter || p.company_id === companyFilter) && inRange(p.period));
+
+  // Ingresos por mes derivados de los pagos filtrados (respeta empresa+rango).
+  const revenueByPeriod = (() => {
+    const map = new Map<string, number>();
+    for (const p of paidFiltered) map.set(p.period, (map.get(p.period) ?? 0) + p.total);
+    return Array.from(map.entries()).map(([period, total]) => ({ period, total }))
+      .sort((a, b) => a.period.localeCompare(b.period));
+  })();
+  const filteredRevenue = revenueByPeriod.length ? revenueByPeriod : revenue.filter((r) => inRange(r.period));
+
+  // Módulos: si hay empresa seleccionada, cuenta sus módulos; si no, el ranking global.
+  const modulesData = companyFilter
+    ? (() => {
+        const ids = new Set(compMods.filter((m) => m.company_id === companyFilter).map((m) => m.module_id));
+        return modules.filter((m) => ids.has(m.module_id));
+      })()
+    : modules;
+  const sortedModules = [...modulesData].sort((a, b) => b.empresas - a.empresas);
   const filteredModules = modTop === 0 ? sortedModules : sortedModules.slice(0, modTop);
 
   const maxRev = Math.max(1, ...filteredRevenue.map((r) => r.total));
   const maxMod = Math.max(1, ...filteredModules.map((m) => m.empresas));
   const totalRevShown = filteredRevenue.reduce((s, r) => s + r.total, 0);
+
+  // Detalle del cruce (tabla lateral): empresas que pagaron un mes, o empresas con un módulo.
+  const drillRows: { empresa: string; valor?: number }[] = (() => {
+    if (!drill) return [];
+    if (drill.kind === 'mes') {
+      return paidFiltered.filter((p) => p.period === drill.key)
+        .map((p) => ({ empresa: p.company_name, valor: p.total }));
+    }
+    return compMods.filter((m) => m.module_id === drill.key)
+      .map((m) => ({ empresa: m.company_name }));
+  })();
 
   // Empresas visibles según el filtro de estado activo.
   const filteredCompanies = statusFilter === 'todas'
@@ -113,36 +160,83 @@ export default function OpsDashboard() {
         </>
       )}
 
+      {/* Barra de filtros tipo Power BI: empresa + rango de fechas */}
+      <Card className="mb-6">
+        <CardBody className="flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">Empresa</label>
+            <select value={companyFilter} onChange={(e) => { setCompanyFilter(e.target.value); setDrill(null); }}
+              className="px-3 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 w-56">
+              <option value="">Todas las empresas</option>
+              {companyOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">Desde (mes)</label>
+            <input type="month" value={fromPeriod} onChange={(e) => { setFromPeriod(e.target.value); setDrill(null); }}
+              className="px-3 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700" />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">Hasta (mes)</label>
+            <input type="month" value={toPeriod} onChange={(e) => { setToPeriod(e.target.value); setDrill(null); }}
+              className="px-3 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700" />
+          </div>
+          {(companyFilter || fromPeriod || toPeriod) && (
+            <Button size="sm" variant="ghost" onClick={() => { setCompanyFilter(''); setFromPeriod(''); setToPeriod(''); setDrill(null); }}>Limpiar filtros</Button>
+          )}
+        </CardBody>
+      </Card>
+
+      {/* Tabla lateral de detalle (drill-down) al hacer clic en una barra */}
+      {drill && (
+        <Card className="mb-6 border-suma-300">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-gray-900 dark:text-white">
+                {drill.kind === 'mes' ? `Empresas que pagaron en ${drill.label}` : `Empresas con el módulo ${drill.label}`}
+              </h3>
+              <Button size="xs" variant="ghost" onClick={() => setDrill(null)}>Cerrar</Button>
+            </div>
+          </CardHeader>
+          <div className="overflow-x-auto">
+            <table className="suma-table">
+              <thead><tr><th>Empresa</th>{drill.kind === 'mes' && <th>Pagó</th>}</tr></thead>
+              <tbody>
+                {drillRows.length === 0 ? (
+                  <tr><td colSpan={2} className="text-center text-sm text-gray-500 py-4">Sin datos.</td></tr>
+                ) : drillRows.map((r, i) => (
+                  <tr key={i}><td className="font-medium text-gray-900 dark:text-white">{r.empresa}</td>
+                    {drill.kind === 'mes' && <td className="font-mono text-sm">{formatCOP(r.valor ?? 0)}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         {/* Ingresos por mes */}
         <Card>
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-gray-900 dark:text-white">Ingresos por mes (pagados)</h3>
-              <div className="flex items-center gap-1">
-                {([3, 6, 12, 0] as const).map((n) => (
-                  <button key={n} onClick={() => setRevRange(n)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
-                      revRange === n ? 'bg-suma-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-ink-700 dark:text-gray-300'
-                    }`}>
-                    {n === 0 ? 'Todos' : `${n}m`}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <p className="text-xs text-gray-400 mt-1">Total mostrado: <span className="font-mono text-gray-600 dark:text-gray-300">{formatCOP(totalRevShown)}</span></p>
+            <h3 className="font-semibold text-gray-900 dark:text-white">Ingresos por mes (pagados)</h3>
+            <p className="text-xs text-gray-400 mt-1">
+              Total mostrado: <span className="font-mono text-gray-600 dark:text-gray-300">{formatCOP(totalRevShown)}</span>
+              <span className="ml-2">· clic en un mes para ver qué empresas pagaron</span>
+            </p>
           </CardHeader>
           <CardBody>
             {filteredRevenue.length === 0 ? <p className="text-sm text-gray-500">Aún no hay pagos registrados.</p> : (
               <div className="space-y-2">
                 {filteredRevenue.map((r) => (
-                  <div key={r.period} className="flex items-center gap-3">
+                  <button key={r.period} onClick={() => setDrill({ kind: 'mes', key: r.period, label: r.period })}
+                    className={`w-full flex items-center gap-3 rounded px-1 py-0.5 hover:bg-gray-50 dark:hover:bg-white/5 ${drill?.kind === 'mes' && drill.key === r.period ? 'ring-1 ring-suma-400' : ''}`}>
                     <span className="text-xs text-gray-500 w-16">{r.period}</span>
                     <div className="flex-1 h-5 bg-gray-100 dark:bg-ink-700 rounded overflow-hidden">
                       <div className="h-full bg-suma-500 rounded" style={{ width: `${(r.total / maxRev) * 100}%` }} />
                     </div>
                     <span className="text-xs font-mono text-gray-700 dark:text-gray-300 w-24 text-right">{formatCOP(r.total)}</span>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -170,13 +264,14 @@ export default function OpsDashboard() {
             {filteredModules.length === 0 ? <p className="text-sm text-gray-500">Sin módulos activos.</p> : (
               <div className="space-y-2">
                 {filteredModules.map((m) => (
-                  <div key={m.module_id} className="flex items-center gap-3">
-                    <span className="text-xs text-gray-600 dark:text-gray-300 w-28 truncate">{m.name}</span>
+                  <button key={m.module_id} onClick={() => setDrill({ kind: 'modulo', key: m.module_id, label: m.name })}
+                    className={`w-full flex items-center gap-3 rounded px-1 py-0.5 hover:bg-gray-50 dark:hover:bg-white/5 ${drill?.kind === 'modulo' && drill.key === m.module_id ? 'ring-1 ring-emerald-400' : ''}`}>
+                    <span className="text-xs text-gray-600 dark:text-gray-300 w-28 truncate text-left">{m.name}</span>
                     <div className="flex-1 h-5 bg-gray-100 dark:bg-ink-700 rounded overflow-hidden">
                       <div className="h-full bg-emerald-500 rounded" style={{ width: `${(m.empresas / maxMod) * 100}%` }} />
                     </div>
                     <span className="text-xs font-mono text-gray-700 dark:text-gray-300 w-10 text-right">{m.empresas}</span>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}

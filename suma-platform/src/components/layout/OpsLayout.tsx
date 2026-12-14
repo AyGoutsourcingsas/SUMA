@@ -7,7 +7,7 @@ import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import {
   Building, LayoutDashboard, Tag, LifeBuoy, ListChecks, CalendarDays,
-  Inbox, ShieldCheck, LogOut, Menu, Sun, Moon,
+  Inbox, ShieldCheck, LogOut, Menu, Sun, Moon, Users,
 } from 'lucide-react';
 import { Logo } from '@/components/ui';
 import { useAppStore, useRoleLabel } from '@/store/AppStore';
@@ -25,6 +25,7 @@ const NAV: NavItem[] = [
   { href: '/ops/pqrs', label: 'PQRS / Soporte', icon: <LifeBuoy className="w-5 h-5" /> },
   { href: '/ops/seguridad', label: 'Seguridad', icon: <ShieldCheck className="w-5 h-5" /> },
   { href: '/ops/solicitudes', label: 'Solicitudes de alta', icon: <Inbox className="w-5 h-5" /> },
+  { href: '/ops/rrhh', label: 'Solicitudes RRHH', icon: <Users className="w-5 h-5" /> },
   { href: '/ops/tarifas', label: 'Tarifas y precios', icon: <Tag className="w-5 h-5" /> },
 ];
 

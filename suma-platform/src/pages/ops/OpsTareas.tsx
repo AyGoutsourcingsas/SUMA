@@ -67,7 +67,7 @@ export default function OpsTareas() {
     return tasks.filter((t) => {
       const archived = isArchived(t.closed_at);
       if (view === 'finalizadas' ? !archived : archived) return false;
-      if (q && !`${t.title} ${t.detail ?? ''}`.toLowerCase().includes(q)) return false;
+      if (q && !`${t.task_no ?? ''} ${t.title} ${t.detail ?? ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [tasks, view, query]);
@@ -115,8 +115,8 @@ export default function OpsTareas() {
             </div>
             <div className="relative">
               <Search className="w-4 h-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar tarea…"
-                className="pl-8 pr-3 py-1.5 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 w-48" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar TAR-0001 o texto…"
+                className="pl-8 pr-3 py-1.5 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 w-52" />
             </div>
           </div>
         </div>
@@ -134,7 +134,10 @@ export default function OpsTareas() {
                     {t.status === 'hecha' && <Check className="w-3 h-3" />}
                   </button>
                   <div className="min-w-0">
-                    <p className={`text-sm font-medium ${t.status === 'hecha' ? 'line-through text-gray-400' : 'text-gray-900 dark:text-white'}`}>{t.title}</p>
+                    <p className={`text-sm font-medium ${t.status === 'hecha' ? 'line-through text-gray-400' : 'text-gray-900 dark:text-white'}`}>
+                      {t.task_no && <span className="font-mono text-xs text-suma-600 mr-1.5">{t.task_no}</span>}
+                      {t.title}
+                    </p>
                     {t.detail && <p className="text-xs text-gray-400">{t.detail}</p>}
                   </div>
                 </div>
