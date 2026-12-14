@@ -99,10 +99,13 @@ export type OpsTaskStatus = 'pendiente' | 'en_progreso' | 'hecha';
 export interface OpsTask {
   id: string; title: string; detail: string | null; status: OpsTaskStatus;
   priority: PqrsPriority; due_date: string | null; source: string | null; created_at: string;
+  action_url?: string | null; company_id?: string | null;
 }
-/** Genera tareas automáticas idempotentes (SMLV del año, cobros del mes). */
+/** Genera tareas automáticas idempotentes (SMLV del año, cobros del mes,
+ *  cobros por empresa 3 días antes del corte). */
 export async function ensureAutoTasks(): Promise<void> {
   await supabase.rpc('ensure_auto_tasks').then(() => undefined, () => undefined);
+  await supabase.rpc('ensure_billing_tasks').then(() => undefined, () => undefined);
 }
 
 export async function fetchOpsTasks(): Promise<OpsTask[]> {

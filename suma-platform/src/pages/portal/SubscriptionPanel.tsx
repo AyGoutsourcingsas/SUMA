@@ -10,13 +10,13 @@
 //   - Ve el historial de pagos y lo exporta a Excel (CSV).
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
-import { CreditCard, Ban, Play, Plus, Download, Receipt, CalendarClock, FileText, Send, CheckCircle2, RotateCcw } from 'lucide-react';
+import { CreditCard, Ban, Play, Plus, Download, Receipt, CalendarClock, FileText, Send, CheckCircle2, RotateCcw, Gift, Zap } from 'lucide-react';
 import { Card, CardHeader, CardBody, Button, Badge, Alert, Spinner, Field, SelectField, Modal } from '@/components/ui';
 import { formatCOP } from '@/config/brand';
 import {
   fetchSubscription, setSubscriptionStatus, setGraceDays, fetchSubscriptionOverview,
   createExtraCharge, fetchBillings, billingsToCSV, ensureSubscription, fetchChargeConcepts,
-  setBillingStatus,
+  setBillingStatus, setCourtesy, simulatePayment,
   type Subscription, type Billing, type SubscriptionOverview, type ChargeConcept,
 } from '@/services/modules/cobros';
 import { fetchInvoiceDetail, printInvoice, invoiceHtml } from '@/services/modules/factura';
@@ -72,6 +72,26 @@ export default function SubscriptionPanel({ companyId, companyName = '' }: {
   const saveGrace = async (dias: number) => {
     try { await setGraceDays(companyId, dias); setInfo(`Días de gracia: ${dias}.`); await load(); }
     catch (e: any) { setError(e?.message); }
+  };
+
+  // Cortesía: exenta a la empresa de cobros (para Melté / Alma Raíz en simulación).
+  const toggleCourtesy = async () => {
+    const next = !sub?.is_courtesy;
+    const msg = next
+      ? '¿Marcar esta empresa como CORTESÍA? No se le generarán cobros ni se suspenderá por mora. Úsalo para simular.'
+      : '¿Quitar la cortesía? La empresa volverá a facturarse normalmente.';
+    if (!confirm(msg)) return;
+    setError(null); setInfo(null);
+    try { await setCourtesy(companyId, next); setInfo(next ? 'Empresa marcada como cortesía (exenta de cobro).' : 'Cortesía retirada.'); await load(); }
+    catch (e: any) { setError(e?.message || 'No se pudo cambiar la cortesía.'); }
+  };
+
+  // Simular pago: marca el cobro como pagado sin pasar por Wompi (pruebas).
+  const simular = async (b: Billing) => {
+    if (!confirm(`¿Simular el pago de ${b.period}? Se marcará como PAGADO sin cobrar por Wompi (solo para pruebas).`)) return;
+    setError(null); setInfo(null);
+    try { await simulatePayment(b.id); setInfo(`Pago de ${b.period} SIMULADO (marcado pagado sin Wompi).`); await load(); }
+    catch (e: any) { setError(e?.message || 'No se pudo simular el pago.'); }
   };
 
   // Marcar un cobro como pagado (registro manual: pago por consignación, etc.).
@@ -145,6 +165,20 @@ export default function SubscriptionPanel({ companyId, companyName = '' }: {
               {sub?.status ?? 'sin suscripción'}
             </Badge>
             <span className="text-gray-500">Ciclo: {sub?.cycle ?? 'mensual'}</span>
+            {sub?.is_courtesy && <Badge variant="purple">Cortesía (exenta de cobro)</Badge>}
+          </div>
+
+          {/* Cortesía: exenta de cobro (para empresas de simulación) */}
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-purple-200 dark:border-purple-900/40 bg-purple-50/50 dark:bg-purple-950/20 px-3 py-2">
+            <div className="flex items-center gap-2 text-sm">
+              <Gift className="w-4 h-4 text-purple-600" />
+              <span className="text-gray-700 dark:text-gray-300">
+                Cortesía: no se generan cobros ni se suspende por mora. Puedes <strong>simular pagos</strong> para probar el flujo.
+              </span>
+            </div>
+            <Button size="xs" variant={sub?.is_courtesy ? 'secondary' : 'ghost'} onClick={toggleCourtesy}>
+              {sub?.is_courtesy ? 'Quitar cortesía' : 'Marcar cortesía'}
+            </Button>
           </div>
 
           {/* Último y próximo pago */}
@@ -210,7 +244,13 @@ export default function SubscriptionPanel({ companyId, companyName = '' }: {
                     <p className="font-semibold text-gray-900 dark:text-white">{b.period} · {formatCOP(b.total)}</p>
                     <p className="text-xs text-gray-400">{b.note || (b.due_date ? `vence ${b.due_date}` : '')}</p>
                   </div>
-                  <Badge variant={b.status === 'vencido' ? 'red' : 'yellow'}>{BILLING_LABEL[b.status] ?? b.status}</Badge>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <Badge variant={b.status === 'vencido' ? 'red' : 'yellow'}>{BILLING_LABEL[b.status] ?? b.status}</Badge>
+                    <Button size="xs" variant="ghost" onClick={() => simular(b)}
+                      className="text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950" leftIcon={<Zap className="w-3.5 h-3.5" />}>
+                      Simular pago
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

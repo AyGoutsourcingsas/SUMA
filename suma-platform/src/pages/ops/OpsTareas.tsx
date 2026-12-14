@@ -5,7 +5,8 @@
 // como "entradas" para tener todo en un solo lugar).
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
-import { ListChecks, Plus, RefreshCw, Check, Trash2, LifeBuoy, Users } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ListChecks, Plus, RefreshCw, Check, Trash2, LifeBuoy, Users, ArrowRight } from 'lucide-react';
 import { Card, Button, Badge, Alert, Spinner, Field, SelectField, Modal, EmptyState, StatCard } from '@/components/ui';
 import {
   fetchOpsTasks, createOpsTask, updateOpsTask, deleteOpsTask, fetchTickets,
@@ -19,6 +20,7 @@ interface UnifiedItem {
 }
 
 export default function OpsTareas() {
+  const navigate = useNavigate();
   const [tasks, setTasks] = useState<OpsTask[]>([]);
   const [pqrsCount, setPqrsCount] = useState(0);
   const [rrhhItems, setRrhhItems] = useState<UnifiedItem[]>([]);
@@ -105,6 +107,10 @@ export default function OpsTareas() {
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {t.source && t.source !== 'manual' && <Badge variant="gray">{t.source}</Badge>}
                   {t.due_date && <span className="text-xs text-gray-400">{t.due_date}</span>}
+                  {t.action_url && (
+                    <Button size="xs" variant="secondary" onClick={() => navigate(t.action_url!)}
+                      rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>Ir</Button>
+                  )}
                   <button onClick={async () => { await deleteOpsTask(t.id); load(); }} className="p-1.5 text-gray-400 hover:text-red-600 rounded"><Trash2 className="w-4 h-4" /></button>
                 </div>
               </div>
