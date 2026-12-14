@@ -401,11 +401,13 @@ export default function RrhhModule() {
         </div>
       </Modal>
 
-      {/* Proceso: checklist de tareas de una solicitud */}
+      {/* Proceso: checklist de tareas de una solicitud.
+          En el PORTAL (empresa) es SOLO LECTURA: la empresa ve el avance,
+          pero quien ejecuta los pasos es ops desde la consola. */}
       {processReq && (
         <ProcessModal
           request={processReq}
-          canEdit={canEdit || isSuperAdmin}
+          canEdit={false}
           onClose={() => setProcessReq(null)}
           onChanged={load}
         />
@@ -551,6 +553,9 @@ function ProcessModal({
       <div className="p-6 space-y-4">
         {err && <Alert type="error">{err}</Alert>}
         {info && <Alert type="success">{info}</Alert>}
+        {!canEdit && (
+          <Alert type="info">Este es el avance de tu solicitud. El equipo de SUMA ejecuta cada paso y te notifica al cerrarlo.</Alert>
+        )}
 
         {/* Barra de progreso */}
         <div>

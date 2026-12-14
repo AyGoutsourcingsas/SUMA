@@ -141,7 +141,7 @@ export default function OpsCalendario() {
           <Button variant="ghost" size="sm" onClick={() => move(1)}><ChevronRight className="w-4 h-4" /></Button>
           <Button variant="ghost" size="sm" onClick={() => setCursor(new Date())}>Hoy</Button>
           <Button variant="secondary" size="sm" onClick={exportAll} leftIcon={<Download className="w-4 h-4" />}>Exportar .ics</Button>
-          <Button variant="ghost" size="sm" onClick={() => setShowSubscribe(true)} leftIcon={<ExternalLink className="w-4 h-4" />}>Sincronizar</Button>
+          <Button variant="ghost" size="sm" onClick={() => setShowSubscribe(true)} leftIcon={<ExternalLink className="w-4 h-4" />}>Cómo importar</Button>
           <Button size="sm" onClick={() => setShowForm(true)} leftIcon={<Plus className="w-4 h-4" />}>Agendar</Button>
         </div>
       </div>
@@ -318,23 +318,25 @@ function DetailModal({ item, onClose, onDeleted, myEmail, setInfo }: {
 // ── Sincronizar con Outlook / Gmail (consentimiento del correo) ──
 function SubscribeModal({ myEmail, onClose }: { myEmail: string; onClose: () => void }) {
   return (
-    <Modal isOpen onClose={onClose} title="Sincronizar con tu correo" size="md">
+    <Modal isOpen onClose={onClose} title="Cómo llevar tu calendario a Outlook o Gmail" size="md">
       <div className="p-6 space-y-4 text-sm text-gray-700 dark:text-gray-300">
-        <div className="flex items-start gap-2 rounded-lg bg-blue-50 dark:bg-blue-950/30 p-3">
-          <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 p-3">
+          <Info className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
           <p>
-            El correo con el que usas tu perfil (<strong>{myEmail || 'tu correo'}</strong>) se asocia a este calendario.
-            Al exportar o sincronizar, aceptas que tus eventos de SUMA se vinculen a tu calendario personal
-            (Outlook o Gmail). Es de solo lectura: SUMA no accede a tu calendario, solo te entrega tus eventos.
+            <strong>Importante:</strong> este botón NO sincroniza solo. Es un instructivo. La sincronización
+            es <strong>manual</strong>: descargas un archivo <strong>.ics</strong> y lo importas en tu correo.
+            No se actualiza en vivo; si agregas eventos nuevos, vuelves a exportar.
           </p>
         </div>
         <ol className="list-decimal list-inside space-y-1.5">
-          <li>Pulsa <strong>Exportar .ics</strong> para descargar tus eventos.</li>
+          <li>Cierra esto y pulsa <strong>Exportar .ics</strong> para descargar tus eventos.</li>
           <li>En <strong>Outlook</strong>: Calendario → Agregar calendario → Cargar desde archivo → elige el .ics.</li>
           <li>En <strong>Google Calendar</strong>: Configuración → Importar y exportar → Importar → elige el .ics.</li>
         </ol>
         <p className="text-xs text-gray-400">
-          La sincronización automática en dos sentidos (conectar tu cuenta Google/Microsoft) llegará en una próxima versión.
+          El correo de tu perfil (<strong>{myEmail || 'tu correo'}</strong>) se usa solo como organizador dentro del
+          archivo. SUMA no accede a tu calendario personal. La sincronización automática en dos sentidos (conectar
+          tu cuenta Google/Microsoft) llegará en una próxima versión.
         </p>
         <div className="flex justify-end"><Button variant="secondary" onClick={onClose}>Entendido</Button></div>
       </div>

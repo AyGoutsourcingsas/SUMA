@@ -4,13 +4,18 @@
 // los conceptos de cobro extra (afiliaciones, contratos…). Solo superadmin.
 // ============================================================
 import { useEffect, useState } from 'react';
-import { Tag, Plus, Trash2, Save, RefreshCw } from 'lucide-react';
+import { Tag, Plus, Trash2, Save, RefreshCw, Receipt } from 'lucide-react';
 import { Card, CardHeader, CardBody, Button, Alert, Spinner, Field } from '@/components/ui';
 import {
   fetchModulePrices, updateModulePrice,
-  fetchAllChargeConcepts, upsertChargeConcept, deleteChargeConcept,
+  fetchAllChargeConcepts, upsertChargeConcept, deleteChargeConcept, generateBillings,
   type ModulePrice, type ChargeConcept,
 } from '@/services/modules/cobros';
+
+function currentPeriod(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 
 export default function OpsTarifas() {
   const [prices, setPrices] = useState<ModulePrice[]>([]);
@@ -59,9 +64,50 @@ export default function OpsTarifas() {
         </CardBody>
       </Card>
 
+      {/* Generar cobros del mes */}
+      <GenerateBillingsCard setError={setError} setInfo={setInfo} />
+
       {/* Conceptos de cobro extra */}
       <ConceptsCard concepts={concepts} onChange={load} setError={setError} setInfo={setInfo} />
     </div>
+  );
+}
+
+// Genera las mensualidades de todas las empresas (salta las de cortesía) para
+// el periodo elegido. Es idempotente: no duplica cobros ya creados.
+function GenerateBillingsCard({ setError, setInfo }: {
+  setError: (s: string | null) => void; setInfo: (s: string | null) => void;
+}) {
+  const [period, setPeriod] = useState(currentPeriod());
+  const [busy, setBusy] = useState(false);
+
+  const run = async () => {
+    if (!/^\d{4}-\d{2}$/.test(period)) { setError('Periodo inválido. Usa el formato AAAA-MM.'); return; }
+    if (!confirm(`¿Generar los cobros del periodo ${period} para todas las empresas (excepto cortesía)?`)) return;
+    setBusy(true); setError(null); setInfo(null);
+    try {
+      const res = await generateBillings(period);
+      setInfo(`Periodo ${res.periodo}: ${res.creados} cobros creados, ${res.omitidos} ya existían o eran cortesía.`);
+    } catch (e: any) { setError(e?.message || 'No se pudieron generar los cobros.'); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <Card className="mb-6">
+      <CardHeader>
+        <div className="flex items-center gap-2"><Receipt className="w-5 h-5 text-suma-600" /><h3 className="font-semibold text-gray-900 dark:text-white">Generar cobros del mes</h3></div>
+      </CardHeader>
+      <CardBody>
+        <p className="text-sm text-gray-500 mb-4">
+          Crea las mensualidades de todas las empresas para el periodo. Las empresas de <strong>cortesía</strong> se omiten.
+          Es seguro ejecutarlo varias veces: no duplica cobros ya creados.
+        </p>
+        <div className="flex items-end gap-2 flex-wrap">
+          <Field label="Periodo (AAAA-MM)" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="2026-01" className="w-40" />
+          <Button onClick={run} loading={busy} leftIcon={<Receipt className="w-4 h-4" />}>Generar cobros</Button>
+        </div>
+      </CardBody>
+    </Card>
   );
 }
 

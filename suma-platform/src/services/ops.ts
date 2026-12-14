@@ -35,6 +35,36 @@ export async function fetchCompaniesStatus(): Promise<CompanyStatusRow[]> {
   return (data ?? []) as CompanyStatusRow[];
 }
 
+// ── Datos granulares para filtros tipo Power BI del dashboard ──
+export interface PaidBillingRow {
+  company_id: string; company_name: string; period: string; total: number; paid_at: string | null;
+}
+/** Pagos (billings pagados) con empresa y periodo, para cruces del dashboard. */
+export async function fetchPaidBillings(): Promise<PaidBillingRow[]> {
+  const { data, error } = await supabase
+    .from('billings')
+    .select('company_id, period, total, paid_at, companies:company_id(name)')
+    .eq('status', 'pagado');
+  if (error) throw error;
+  return (data ?? []).map((b: any) => ({
+    company_id: b.company_id, company_name: b.companies?.name ?? '—',
+    period: b.period, total: Number(b.total) || 0, paid_at: b.paid_at,
+  })) as PaidBillingRow[];
+}
+
+export interface CompanyModuleRow { company_id: string; company_name: string; module_id: string }
+/** Módulos activos por empresa (para el cruce módulo → empresas). */
+export async function fetchCompanyModules(): Promise<CompanyModuleRow[]> {
+  const { data, error } = await supabase
+    .from('company_modules')
+    .select('company_id, module_id, status, companies:company_id(name)')
+    .in('status', ['activo', 'en_prueba']);
+  if (error) throw error;
+  return (data ?? []).map((m: any) => ({
+    company_id: m.company_id, company_name: m.companies?.name ?? '—', module_id: m.module_id,
+  })) as CompanyModuleRow[];
+}
+
 // ── PQRS ──
 export type PqrsType = 'peticion' | 'queja' | 'reclamo' | 'sugerencia' | 'soporte' | 'incidente';
 export type PqrsStatus = 'abierto' | 'en_progreso' | 'en_espera' | 'resuelto' | 'cerrado';
@@ -100,12 +130,15 @@ export interface OpsTask {
   id: string; title: string; detail: string | null; status: OpsTaskStatus;
   priority: PqrsPriority; due_date: string | null; source: string | null; created_at: string;
   action_url?: string | null; company_id?: string | null; closed_at?: string | null;
+  task_no?: string | null;
 }
 /** Genera tareas automáticas idempotentes (SMLV del año, cobros del mes,
  *  cobros por empresa 3 días antes del corte). */
 export async function ensureAutoTasks(): Promise<void> {
   await supabase.rpc('ensure_auto_tasks').then(() => undefined, () => undefined);
   await supabase.rpc('ensure_billing_tasks').then(() => undefined, () => undefined);
+  // Recordatorio anual de SMLV en el portal de cada empresa (no en ops).
+  await supabase.rpc('ensure_company_year_tasks').then(() => undefined, () => undefined);
 }
 
 export async function fetchOpsTasks(): Promise<OpsTask[]> {
