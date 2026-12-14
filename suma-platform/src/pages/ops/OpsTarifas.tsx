@@ -4,7 +4,7 @@
 // los conceptos de cobro extra (afiliaciones, contratos…). Solo superadmin.
 // ============================================================
 import { useEffect, useState } from 'react';
-import { Tag, Plus, Trash2, Save, RefreshCw, Receipt } from 'lucide-react';
+import { Tag, Plus, Trash2, Save, RefreshCw, Receipt, Pencil } from 'lucide-react';
 import { Card, CardHeader, CardBody, Button, Alert, Spinner, Field, Badge, Modal } from '@/components/ui';
 import {
   fetchModulePrices, updateModulePrice,
@@ -84,7 +84,6 @@ function GenerateBillingsCard({ setError, setInfo }: {
 }) {
   const [period, setPeriod] = useState(currentPeriod());
   const [busy, setBusy] = useState(false);
-  const [loadingPrev, setLoadingPrev] = useState(false);
   const [rows, setRows] = useState<BillingPreviewRow[]>([]);
   const [loadedPeriod, setLoadedPeriod] = useState('');
 
@@ -92,26 +91,28 @@ function GenerateBillingsCard({ setError, setInfo }: {
   useEffect(() => { autoEmitDueBillings().catch(() => 0); }, []);
 
   const loadPreview = async (p: string) => {
-    if (!/^\d{4}-\d{2}$/.test(p)) { setError('Elige un mes válido.'); return; }
-    setLoadingPrev(true); setError(null);
-    try {
-      const data = await fetchBillingPreview(p);
-      setRows(data); setLoadedPeriod(p);
-      if (data.length === 0) setInfo(`No hay cobros del periodo ${p}. Usa "Preparar cobros" para generarlos.`);
-    } catch (e: any) {
-      setError('No se pudo cargar la previsualización. Verifica que aplicaste la migración 041 en Supabase. Detalle: ' + (e?.message || e));
-    } finally { setLoadingPrev(false); }
+    const data = await fetchBillingPreview(p);
+    setRows(data); setLoadedPeriod(p);
+    return data;
   };
 
-  const generate = async () => {
+  // Un solo botón: si no hay cobros del mes, los prepara; si ya existen, los
+  // muestra. Así no hay dos botones confusos (preparar vs ver).
+  const loadOrGenerate = async () => {
     if (!/^\d{4}-\d{2}$/.test(period)) { setError('Elige un mes válido.'); return; }
     setBusy(true); setError(null); setInfo(null);
     try {
-      const res = await generateBillings(period);
-      setInfo(`Periodo ${res.periodo}: ${res.creados} cobros preparados (borrador), ${res.omitidos} ya existían o eran cortesía. Revísalos abajo y emítelos.`);
-      await loadPreview(period);
-    } catch (e: any) { setError('No se pudieron generar los cobros. ¿Aplicaste la migración 041? Detalle: ' + (e?.message || e)); }
-    finally { setBusy(false); }
+      let data = await loadPreview(period);
+      if (data.length === 0) {
+        const res = await generateBillings(period);
+        data = await loadPreview(period);
+        setInfo(`Cobros de ${res.periodo} preparados: ${res.creados} creados, ${res.omitidos} omitidos (ya existían o cortesía).`);
+      } else {
+        setInfo(`Mostrando ${data.length} cobros de ${period}.`);
+      }
+    } catch (e: any) {
+      setError('No se pudieron cargar/generar los cobros. ¿Aplicaste las migraciones 041 y 042? Detalle: ' + (e?.message || e));
+    } finally { setBusy(false); }
   };
 
   const [editing, setEditing] = useState<BillingPreviewRow | null>(null);
@@ -148,16 +149,15 @@ function GenerateBillingsCard({ setError, setInfo }: {
             <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)}
               className="px-3 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700" />
           </div>
-          <Button onClick={generate} loading={busy} leftIcon={<Receipt className="w-4 h-4" />}>Preparar cobros</Button>
-          <Button variant="secondary" onClick={() => loadPreview(period)} loading={loadingPrev}>Ver previsualización</Button>
+          <Button onClick={loadOrGenerate} loading={busy} leftIcon={<Receipt className="w-4 h-4" />}>Cargar cobros del mes</Button>
         </div>
 
         {loadedPeriod && (
           <>
-            <p className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Previsualización · {loadedPeriod}</p>
+            <p className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Cobros de {loadedPeriod}</p>
             {rows.length === 0 ? (
               <p className="text-sm text-gray-500 py-4 border-t border-gray-100 dark:border-ink-border">
-                No hay cobros preparados para {loadedPeriod}. Pulsa <strong>Preparar cobros</strong> para generarlos.
+                No hay cobros para {loadedPeriod}.
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -180,7 +180,7 @@ function GenerateBillingsCard({ setError, setInfo }: {
                           <td>
                             <div className="flex items-center gap-1.5">
                               {!r.emitted && (
-                                <button onClick={() => setEditing(r)} className="p-1.5 text-gray-400 hover:text-suma-600 rounded" title="Editar líneas"><Save className="w-4 h-4" /></button>
+                                <button onClick={() => setEditing(r)} className="p-1.5 text-gray-400 hover:text-suma-600 rounded" title="Editar cobro"><Pencil className="w-4 h-4" /></button>
                               )}
                               {!r.emitted && !r.approved && <Button size="xs" onClick={() => approve(r, true)}>Aprobar</Button>}
                               {!r.emitted && r.approved && <Button size="xs" variant="ghost" onClick={() => approve(r, false)}>Retractar</Button>}
@@ -245,7 +245,10 @@ function EditBillingModal({ row, onClose, onSaved, setError }: {
   return (
     <Modal isOpen onClose={onClose} title={`Editar cobro · ${row.company_name}`} size="lg">
       <div className="p-6 space-y-4">
-        <p className="text-sm text-gray-500">Agrega, edita o quita conceptos. El total se recalcula automáticamente.</p>
+        <p className="text-sm text-gray-500">
+          Las líneas de <strong>módulo</strong> van fijas (son la mensualidad contratada). Aquí puedes <strong>agregar</strong> o
+          <strong> quitar</strong> cargos <strong>extra</strong> (recargos, descuentos, servicios). El total se recalcula solo.
+        </p>
         <div className="divide-y divide-gray-100 dark:divide-ink-border">
           {items.length === 0 ? <p className="text-sm text-gray-500 py-2">Sin líneas.</p> : items.map((it) => (
             <div key={it.id} className="flex items-center justify-between gap-3 py-2 text-sm">
