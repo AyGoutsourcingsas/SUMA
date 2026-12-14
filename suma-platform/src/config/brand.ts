@@ -24,12 +24,16 @@ export const BRAND = {
   },
 } as const;
 
+// Catálogo de los 7 módulos de SUMA. Las descripciones y "features" (viñetas)
+// viven aquí; los PRECIOS y el estado activo se leen de la base (module_prices)
+// para que lo que edites en Consola → Tarifas se refleje en la landing.
+// Los precios aquí son solo un respaldo si la BD no responde.
 export const MODULES_CONFIG = [
   {
     id: 'rrhh' as const,
     name: 'RRHH',
     fullName: 'Recursos Humanos',
-    description: 'Gestión de personal, nómina, contratos y ausencias.',
+    description: 'Gestión de personal, contratos, novedades y solicitudes.',
     icon: 'Users',
     color: 'blue',
     price_monthly: 89000,
@@ -37,28 +41,64 @@ export const MODULES_CONFIG = [
     price_annual: 890000,
     features: [
       'Gestión de empleados',
-      'Control de asistencia',
-      'Liquidación de nómina',
       'Contratos laborales',
-      'Gestión de vacaciones',
+      'Novedades (incapacidades, licencias)',
+      'Solicitudes (vacaciones, certificados)',
+      'Afiliación a seguridad social',
+    ],
+  },
+  {
+    id: 'nomina' as const,
+    name: 'Nómina',
+    fullName: 'Nómina',
+    description: 'Liquidación de nómina según la ley colombiana vigente.',
+    icon: 'Wallet',
+    color: 'blue',
+    price_monthly: 79000,
+    price_quarterly: 219000,
+    price_annual: 790000,
+    features: [
+      'Liquidación mensual/quincenal',
+      'Primas, cesantías, vacaciones',
+      'Deducciones (salud, pensión)',
+      'Parámetros de ley configurables',
+      'Recibo de pago en PDF',
     ],
   },
   {
     id: 'productividad' as const,
     name: 'Productividad',
     fullName: 'Productividad',
-    description: 'Tareas, proyectos y seguimiento de rendimiento.',
+    description: 'Fichaje de jornada, horas trabajadas y rendimiento.',
     icon: 'CheckSquare',
     color: 'green',
     price_monthly: 69000,
     price_quarterly: 189000,
     price_annual: 690000,
     features: [
-      'Gestión de tareas',
-      'Tableros Kanban',
-      'Seguimiento de proyectos',
+      'Fichaje entrada/break/salida',
+      'Horas trabajadas por día/mes',
       'Reportes de productividad',
-      'Metas y OKRs',
+      'Conectado con Nómina',
+      'Dashboard por empleado',
+    ],
+  },
+  {
+    id: 'tareas' as const,
+    name: 'Tareas',
+    fullName: 'Tareas',
+    description: 'Asignación y seguimiento de tareas y reuniones.',
+    icon: 'ListChecks',
+    color: 'purple',
+    price_monthly: 49000,
+    price_quarterly: 139000,
+    price_annual: 490000,
+    features: [
+      'Asignar tareas a empleados',
+      'Prioridades y estados',
+      'Calendario y reuniones',
+      'Fechas de entrega',
+      'Seguimiento de avance',
     ],
   },
   {

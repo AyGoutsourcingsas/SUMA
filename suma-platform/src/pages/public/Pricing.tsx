@@ -1,22 +1,54 @@
 // ============================================================
 // SUMA Platform — Pricing page
 // ============================================================
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle, ArrowRight } from 'lucide-react';
 import { Button, Badge } from '@/components/ui';
 import { MODULES_CONFIG, formatCOP } from '@/config/brand';
+import { fetchModulePrices } from '@/services/modules/cobros';
 
 type Period = 'mensual' | 'trimestral' | 'anual';
+
+// Módulo mostrado = features/descripción del config + precio/estado de la BD.
+interface ShownModule {
+  id: string; name: string; fullName: string; description: string; color: string;
+  features: readonly string[]; price_monthly: number;
+}
 
 export default function Pricing() {
   const [period, setPeriod] = useState<Period>('mensual');
   const [selected, setSelected] = useState<string[]>([]);
+  const [dbPrices, setDbPrices] = useState<Record<string, { price: number; active: boolean }>>({});
 
-  const getPrice = (mod: (typeof MODULES_CONFIG)[number]) => {
+  // Carga precios reales de la BD (los que edita el superadmin en Tarifas).
+  useEffect(() => {
+    fetchModulePrices()
+      .then((rows) => {
+        const map: Record<string, { price: number; active: boolean }> = {};
+        rows.forEach((r) => { map[r.module_id] = { price: r.price_monthly, active: r.is_active }; });
+        setDbPrices(map);
+      })
+      .catch(() => setDbPrices({}));
+  }, []);
+
+  // Lista de módulos a mostrar: los 7 del config, con precio de la BD si existe.
+  // Si la BD marca el módulo como inactivo, no se muestra.
+  const modules = useMemo<ShownModule[]>(() => {
+    return MODULES_CONFIG
+      .filter((m) => dbPrices[m.id]?.active !== false) // oculta solo los explícitamente inactivos
+      .map((m) => ({
+        id: m.id, name: m.name, fullName: m.fullName, description: m.description,
+        color: m.color, features: m.features,
+        price_monthly: dbPrices[m.id]?.price ?? m.price_monthly,
+      }));
+  }, [dbPrices]);
+
+  const getPrice = (mod: ShownModule) => {
+    // Precio base mensual de la BD; trimestral/anual aplican descuento estándar.
     if (period === 'mensual') return mod.price_monthly;
-    if (period === 'trimestral') return Math.round(mod.price_quarterly / 3);
-    return Math.round(mod.price_annual / 12);
+    if (period === 'trimestral') return Math.round(mod.price_monthly * 0.94);
+    return Math.round(mod.price_monthly * 0.80);
   };
 
   const toggleModule = (id: string) => {
@@ -26,7 +58,7 @@ export default function Pricing() {
   };
 
   const totalMonthly = selected.reduce((sum, id) => {
-    const mod = MODULES_CONFIG.find((m) => m.id === id);
+    const mod = modules.find((m) => m.id === id);
     return sum + (mod ? getPrice(mod) : 0);
   }, 0);
 
@@ -72,7 +104,7 @@ export default function Pricing() {
 
       {/* Módulos */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-        {MODULES_CONFIG.map((mod) => {
+        {modules.map((mod) => {
           const isSelected = selected.includes(mod.id);
           return (
             <div
@@ -101,8 +133,8 @@ export default function Pricing() {
                   <p className="text-xs text-green-600 dark:text-green-400 mt-0.5">
                     Cobrado{' '}
                     {period === 'trimestral'
-                      ? `${formatCOP(mod.price_quarterly)} c/trimestre`
-                      : `${formatCOP(mod.price_annual)} c/año`}
+                      ? `${formatCOP(getPrice(mod) * 3)} c/trimestre`
+                      : `${formatCOP(getPrice(mod) * 12)} c/año`}
                   </p>
                 )}
               </div>
