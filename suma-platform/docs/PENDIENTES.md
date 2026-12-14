@@ -193,3 +193,31 @@ Flujo que quiere el usuario:
 - [ ] **Factura electrónica DIAN** (legal): integrar proveedor (Alegra/Siigo/
   Factus). Proyecto aparte, a futuro.
 - [ ] Carrito/tabla de tarifas para cobros extra (cuando se definan precios).
+
+---
+
+## 🟢 Consola completa (dic 2026) — HECHO
+
+Menú lateral en /ops con: Empresas, Dashboard, Tarifas, PQRS, Mis tareas,
+Calendario, Solicitudes, Seguridad + campana de notificaciones.
+
+- [x] **Dashboard** tipo Power BI (KPIs, ingresos por mes, módulos más
+  vendidos, estado de empresas, por cobrar, PQRS abiertos).
+- [x] **Tarifas**: precios de módulos (volvió) + conceptos de cobro editables.
+- [x] **PQRS** (tickets IT/Salesforce): abrir → en progreso → resuelto, hilo de
+  comentarios, evidencia (bucket storage), al resolver envía respuesta al
+  usuario por correo (Resend).
+- [x] **Campana de notificaciones** (PQRS nuevos; badge no leídas).
+- [x] **Mis tareas**: propias + PQRS por atender + solicitudes RRHH pendientes.
+- [x] **Calendario**: reuniones con clientes + reenvío a mi correo (Resend).
+- [x] **Seguridad** (volvió): 2FA, cambiar clave, respaldo de datos (export JSON).
+- Migraciones 034 (PQRS/tareas/calendario/notificaciones) y 035 (dashboard).
+
+### Pendiente / siguiente
+- [ ] **Tareas automáticas**: generar sola la tarea "actualizar SMLV y
+  parámetros de ley" al iniciar el año (y recordatorios de corte). Requiere cron.
+- [ ] PQRS desde el **perfil de empresa** (que el admin cree tickets) — se hará
+  cuando revisemos permisos por perfil.
+- [ ] Correos reales: falta RESEND_API_KEY (dominio).
+- [ ] Notificaciones por pagos/vencimientos: cablear cuando el cron esté activo.
+- [ ] Dashboard: filtros avanzados (rango de fechas) y más gráficas si se desea.

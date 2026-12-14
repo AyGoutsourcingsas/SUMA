@@ -1,0 +1,163 @@
+// ============================================================
+// SUMA — Servicios de la Consola SUMA (dashboard, PQRS, tareas, calendario,
+// notificaciones). Todo reservado al superadmin (validado por RLS/RPC).
+// ============================================================
+import { supabase } from '@/services/supabase';
+
+// ── Dashboard ──
+export interface DashboardSummary {
+  empresas_total: number; empresas_activas: number; empresas_suspendidas: number; empresas_canceladas: number;
+  ingreso_mes: number; ingreso_anio: number; por_cobrar: number; vencido: number;
+  pqrs_abiertos: number; mes: string; anio: string;
+}
+export async function fetchDashboardSummary(): Promise<DashboardSummary> {
+  const { data, error } = await supabase.rpc('ops_dashboard_summary');
+  if (error) throw error;
+  return data as DashboardSummary;
+}
+export async function fetchRevenueByMonth(): Promise<{ period: string; total: number }[]> {
+  const { data, error } = await supabase.rpc('ops_revenue_by_month');
+  if (error) throw error;
+  return (data ?? []) as { period: string; total: number }[];
+}
+export async function fetchModulesSold(): Promise<{ module_id: string; name: string; empresas: number }[]> {
+  const { data, error } = await supabase.rpc('ops_modules_sold');
+  if (error) throw error;
+  return (data ?? []) as { module_id: string; name: string; empresas: number }[];
+}
+export interface CompanyStatusRow {
+  company_id: string; name: string; nit: string; sub_status: string;
+  next_amount: number; last_paid_period: string | null; pending: number;
+}
+export async function fetchCompaniesStatus(): Promise<CompanyStatusRow[]> {
+  const { data, error } = await supabase.rpc('ops_companies_status');
+  if (error) throw error;
+  return (data ?? []) as CompanyStatusRow[];
+}
+
+// ── PQRS ──
+export type PqrsType = 'peticion' | 'queja' | 'reclamo' | 'sugerencia' | 'soporte' | 'incidente';
+export type PqrsStatus = 'abierto' | 'en_progreso' | 'en_espera' | 'resuelto' | 'cerrado';
+export type PqrsPriority = 'baja' | 'media' | 'alta' | 'critica';
+
+export const PQRS_TYPE_LABEL: Record<PqrsType, string> = {
+  peticion: 'Petición', queja: 'Queja', reclamo: 'Reclamo', sugerencia: 'Sugerencia', soporte: 'Soporte', incidente: 'Incidente',
+};
+export const PQRS_STATUS_LABEL: Record<PqrsStatus, string> = {
+  abierto: 'Abierto', en_progreso: 'En progreso', en_espera: 'En espera', resuelto: 'Resuelto', cerrado: 'Cerrado',
+};
+
+export interface PqrsTicket {
+  id: string; ticket_no: string; company_id: string | null; company_name?: string;
+  type: PqrsType; priority: PqrsPriority; status: PqrsStatus;
+  subject: string; description: string | null; created_by_email: string | null;
+  due_date: string | null; resolution: string | null; resolved_at: string | null;
+  created_at: string;
+}
+export interface PqrsComment {
+  id: string; ticket_id: string; author_email: string | null; is_staff: boolean;
+  body: string; file_url: string | null; created_at: string;
+}
+
+export async function fetchTickets(status?: PqrsStatus): Promise<PqrsTicket[]> {
+  let q = supabase.from('pqrs_tickets').select('*, companies(name)').order('created_at', { ascending: false });
+  if (status) q = q.eq('status', status);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []).map((t: any) => ({ ...t, company_name: t.companies?.name ?? null })) as PqrsTicket[];
+}
+export async function createTicket(input: {
+  company_id?: string | null; type: PqrsType; priority: PqrsPriority; subject: string; description?: string;
+}): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase.from('pqrs_tickets').insert({
+    ...input, created_by: user?.id, created_by_email: user?.email,
+  });
+  if (error) throw error;
+}
+export async function updateTicket(id: string, patch: Record<string, unknown>): Promise<void> {
+  const payload: Record<string, unknown> = { ...patch };
+  if (patch.status === 'resuelto') payload.resolved_at = new Date().toISOString();
+  const { error } = await supabase.from('pqrs_tickets').update(payload).eq('id', id);
+  if (error) throw error;
+}
+export async function fetchComments(ticketId: string): Promise<PqrsComment[]> {
+  const { data, error } = await supabase.from('pqrs_comments').select('*').eq('ticket_id', ticketId).order('created_at');
+  if (error) throw error;
+  return (data ?? []) as PqrsComment[];
+}
+export async function addComment(ticketId: string, body: string, isStaff: boolean, fileUrl?: string | null): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase.from('pqrs_comments').insert({
+    ticket_id: ticketId, body, is_staff: isStaff, author_id: user?.id, author_email: user?.email, file_url: fileUrl ?? null,
+  });
+  if (error) throw error;
+}
+
+// ── Mis Tareas ──
+export type OpsTaskStatus = 'pendiente' | 'en_progreso' | 'hecha';
+export interface OpsTask {
+  id: string; title: string; detail: string | null; status: OpsTaskStatus;
+  priority: PqrsPriority; due_date: string | null; source: string | null; created_at: string;
+}
+/** Genera tareas automáticas idempotentes (SMLV del año, cobros del mes). */
+export async function ensureAutoTasks(): Promise<void> {
+  await supabase.rpc('ensure_auto_tasks').then(() => undefined, () => undefined);
+}
+
+export async function fetchOpsTasks(): Promise<OpsTask[]> {
+  await ensureAutoTasks();   // crea las automáticas si faltan
+  const { data, error } = await supabase.from('ops_tasks').select('*').order('due_date', { nullsFirst: false });
+  if (error) throw error;
+  return (data ?? []) as OpsTask[];
+}
+export async function createOpsTask(input: { title: string; detail?: string; priority?: PqrsPriority; due_date?: string | null; source?: string }): Promise<void> {
+  const { error } = await supabase.from('ops_tasks').insert({ ...input, source: input.source ?? 'manual' });
+  if (error) throw error;
+}
+export async function updateOpsTask(id: string, patch: Partial<OpsTask>): Promise<void> {
+  const { error } = await supabase.from('ops_tasks').update(patch).eq('id', id);
+  if (error) throw error;
+}
+export async function deleteOpsTask(id: string): Promise<void> {
+  const { error } = await supabase.from('ops_tasks').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ── Calendario ──
+export interface OpsEvent {
+  id: string; title: string; description: string | null; company_id: string | null;
+  starts_at: string; ends_at: string | null; location: string | null; meeting_url: string | null;
+}
+export async function fetchOpsEvents(fromISO?: string, toISO?: string): Promise<OpsEvent[]> {
+  let q = supabase.from('ops_events').select('*').order('starts_at');
+  if (fromISO) q = q.gte('starts_at', fromISO);
+  if (toISO) q = q.lte('starts_at', toISO);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as OpsEvent[];
+}
+export async function createOpsEvent(input: Omit<OpsEvent, 'id'>): Promise<void> {
+  const { error } = await supabase.from('ops_events').insert(input);
+  if (error) throw error;
+}
+export async function deleteOpsEvent(id: string): Promise<void> {
+  const { error } = await supabase.from('ops_events').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ── Notificaciones ──
+export interface OpsNotification {
+  id: string; kind: string; title: string; body: string | null; link: string | null; read: boolean; created_at: string;
+}
+export async function fetchNotifications(): Promise<OpsNotification[]> {
+  const { data, error } = await supabase.from('ops_notifications').select('*').order('created_at', { ascending: false }).limit(30);
+  if (error) throw error;
+  return (data ?? []) as OpsNotification[];
+}
+export async function markNotificationRead(id: string): Promise<void> {
+  await supabase.from('ops_notifications').update({ read: true }).eq('id', id);
+}
+export async function markAllNotificationsRead(): Promise<void> {
+  await supabase.from('ops_notifications').update({ read: true }).eq('read', false);
+}
