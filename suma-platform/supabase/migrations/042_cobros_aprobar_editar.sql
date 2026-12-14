@@ -78,8 +78,11 @@ GRANT EXECUTE ON FUNCTION public.generate_billings(text) TO authenticated;
 
 -- ════════════════════════════════════════════════════════════
 -- 3. billing_preview: incluir approved y send_date.
+--    Cambia el tipo de retorno, por eso DROP antes de recrear (Postgres no
+--    permite CREATE OR REPLACE con columnas de salida distintas).
 -- ════════════════════════════════════════════════════════════
-CREATE OR REPLACE FUNCTION public.billing_preview(p_period text)
+DROP FUNCTION IF EXISTS public.billing_preview(text);
+CREATE FUNCTION public.billing_preview(p_period text)
 RETURNS TABLE (
   billing_id uuid, company_id uuid, company_name text, total numeric,
   emitted boolean, approved boolean, send_date date, due_date date, items jsonb
