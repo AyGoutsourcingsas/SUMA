@@ -62,6 +62,11 @@ export interface HrRequest {
   created_at: string;
   concept_id?: string | null;
   closed_at?: string | null;
+  request_no?: string | null;
+  qty?: number | null;
+  profile_desc?: string | null;
+  unit_price?: number | null;
+  pay_mode?: 'siguiente_factura' | 'inmediato' | null;
 }
 
 export type HrRequestInput = {
@@ -74,6 +79,10 @@ export type HrRequestInput = {
   resolution?: string | null;
   extra_cost?: number | null;
   concept_id?: string | null;
+  qty?: number | null;
+  profile_desc?: string | null;
+  unit_price?: number | null;
+  pay_mode?: 'siguiente_factura' | 'inmediato';
 };
 
 // ── Empleados ──
@@ -174,6 +183,7 @@ export interface HrConcept {
   name: string;
   description: string | null;
   active: boolean;
+  unit_price?: number | null;  // precio del servicio (C1)
 }
 
 export interface HrTemplateItem {

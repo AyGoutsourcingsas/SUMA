@@ -71,6 +71,9 @@ export default function RrhhModule() {
   const [reqTo, setReqTo] = useState('');
   const [reqDetail, setReqDetail] = useState('');
   const [reqConcept, setReqConcept] = useState('');   // concepto/proceso (opcional)
+  const [reqQty, setReqQty] = useState(1);            // nº de personas
+  const [reqProfile, setReqProfile] = useState('');   // perfil / detalles del cargo
+  const [reqPayMode, setReqPayMode] = useState<'siguiente_factura' | 'inmediato'>('siguiente_factura');
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
@@ -138,6 +141,7 @@ export default function RrhhModule() {
     if (!companyId) { setError('Selecciona una empresa activa.'); return; }
     setSaving(true); setError(null);
     try {
+      const concept = concepts.find((c) => c.id === reqConcept);
       await createHrRequest(companyId, {
         type: reqType,
         employee_id: reqEmployee || null,
@@ -145,9 +149,14 @@ export default function RrhhModule() {
         date_to: reqTo || null,
         detail: reqDetail || null,
         concept_id: reqConcept || null,
+        qty: reqConcept ? reqQty : 1,
+        profile_desc: reqConcept ? (reqProfile || null) : null,
+        unit_price: concept?.unit_price ?? 0,
+        pay_mode: reqPayMode,
       });
       setShowReq(false);
-      setReqType('vacaciones'); setReqEmployee(''); setReqFrom(''); setReqTo(''); setReqDetail(''); setReqConcept('');
+      setReqType('vacaciones'); setReqEmployee(''); setReqFrom(''); setReqTo(''); setReqDetail('');
+      setReqConcept(''); setReqQty(1); setReqProfile(''); setReqPayMode('siguiente_factura');
       await load();
     } catch (e: any) { setError(e?.message || 'No se pudo radicar la solicitud.'); }
     finally { setSaving(false); }
@@ -370,12 +379,37 @@ export default function RrhhModule() {
             </SelectField>
             {concepts.length > 0 && (
               <div className="col-span-2">
-                <SelectField label="Proceso (plantilla de tareas)" value={reqConcept} onChange={(e) => setReqConcept(e.target.value)}
-                  hint="Opcional. Si eliges un proceso (ej. Proceso de entrevista), se crea un checklist de tareas que SUMA irá completando.">
-                  <option value="">(Sin proceso)</option>
-                  {concepts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                <SelectField label="Servicio / proceso (opcional)" value={reqConcept} onChange={(e) => setReqConcept(e.target.value)}
+                  hint="Si eliges un servicio (ej. Proceso de entrevista), SUMA lo gestiona paso a paso y se cobra según su precio.">
+                  <option value="">(Sin servicio)</option>
+                  {concepts.map((c) => <option key={c.id} value={c.id}>{c.name}{c.unit_price ? ` — ${formatCOP(c.unit_price)}` : ''}</option>)}
                 </SelectField>
               </div>
+            )}
+            {reqConcept && (
+              <>
+                <Field label="Cantidad de personas" type="number" value={reqQty} onChange={(e) => setReqQty(Math.max(1, Number(e.target.value)))} />
+                <SelectField label="¿Cómo pagar?" value={reqPayMode} onChange={(e) => setReqPayMode(e.target.value as 'siguiente_factura' | 'inmediato')}>
+                  <option value="siguiente_factura">Sumar a mi próxima factura</option>
+                  <option value="inmediato">Pagar de inmediato (próximamente)</option>
+                </SelectField>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Perfil / detalles del cargo que buscas</label>
+                  <textarea value={reqProfile} onChange={(e) => setReqProfile(e.target.value)} rows={2}
+                    placeholder="Cargo, funciones, requisitos, salario, ciudad… (para publicar la vacante)"
+                    className="w-full px-3.5 py-2 rounded-lg border border-gray-300 dark:border-ink-border text-sm bg-white dark:bg-ink-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-suma-500 focus:ring-1 focus:ring-suma-500" />
+                </div>
+                {(() => {
+                  const c = concepts.find((x) => x.id === reqConcept);
+                  const total = (c?.unit_price ?? 0) * reqQty;
+                  return total > 0 ? (
+                    <div className="col-span-2 bg-gray-50 dark:bg-ink-700 rounded-lg px-4 py-2 flex justify-between text-sm">
+                      <span className="text-gray-500">Total estimado ({reqQty} × {formatCOP(c?.unit_price ?? 0)})</span>
+                      <span className="font-bold text-suma-700 dark:text-suma-300">{formatCOP(total)}</span>
+                    </div>
+                  ) : null;
+                })()}
+              </>
             )}
             {reqType === 'vacaciones' && (
               <>

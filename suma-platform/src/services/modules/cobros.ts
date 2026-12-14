@@ -247,6 +247,40 @@ export async function ensureSubscription(companyId: string): Promise<void> {
   if (error) throw error;
 }
 
+// ── Previsualización y emisión de cobros (borrador → emitido) ──
+export interface BillingPreviewItem { desc: string; kind: string; amount: number }
+export interface BillingPreviewRow {
+  billing_id: string; company_id: string; company_name: string; total: number;
+  emitted: boolean; due_date: string | null; items: BillingPreviewItem[];
+}
+
+/** Previsualización de los cobros de un periodo (para la tabla editable). */
+export async function fetchBillingPreview(period: string): Promise<BillingPreviewRow[]> {
+  const { data, error } = await supabase.rpc('billing_preview', { p_period: period });
+  if (error) throw error;
+  return (data ?? []) as BillingPreviewRow[];
+}
+
+/** Emite un cobro (lo hace visible para el cliente). */
+export async function emitBilling(billingId: string): Promise<void> {
+  const { error } = await supabase.rpc('emit_billing', { p_billing: billingId });
+  if (error) throw error;
+}
+
+/** Emite todos los cobros en borrador de un periodo. Devuelve cuántos emitió. */
+export async function emitPeriod(period: string): Promise<number> {
+  const { data, error } = await supabase.rpc('emit_period', { p_period: period });
+  if (error) throw error;
+  return (data as number) ?? 0;
+}
+
+/** Respaldo sin cron: emite automáticamente los cobros cuya fecha ya pasó. */
+export async function autoEmitDueBillings(): Promise<number> {
+  const { data, error } = await supabase.rpc('auto_emit_due_billings', {});
+  if (error) return 0;
+  return (data as number) ?? 0;
+}
+
 /** Marca/desmarca una empresa como "de cortesía" (exenta de cobro). */
 export async function setCourtesy(companyId: string, value: boolean): Promise<void> {
   const { error } = await supabase.rpc('set_courtesy', { p_company: companyId, p_value: value });

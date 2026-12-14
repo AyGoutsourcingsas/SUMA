@@ -5,12 +5,14 @@
 // ============================================================
 import { useEffect, useState } from 'react';
 import { Tag, Plus, Trash2, Save, RefreshCw, Receipt } from 'lucide-react';
-import { Card, CardHeader, CardBody, Button, Alert, Spinner, Field } from '@/components/ui';
+import { Card, CardHeader, CardBody, Button, Alert, Spinner, Field, Badge } from '@/components/ui';
 import {
   fetchModulePrices, updateModulePrice,
   fetchAllChargeConcepts, upsertChargeConcept, deleteChargeConcept, generateBillings,
-  type ModulePrice, type ChargeConcept,
+  fetchBillingPreview, emitBilling, emitPeriod, autoEmitDueBillings,
+  type ModulePrice, type ChargeConcept, type BillingPreviewRow,
 } from '@/services/modules/cobros';
+import { formatCOP } from '@/config/brand';
 
 function currentPeriod(): string {
   const d = new Date();
@@ -73,24 +75,47 @@ export default function OpsTarifas() {
   );
 }
 
-// Genera las mensualidades de todas las empresas (salta las de cortesía) para
-// el periodo elegido. Es idempotente: no duplica cobros ya creados.
+// Genera las mensualidades (borrador) y muestra una PREVISUALIZACIÓN editable.
+// El cliente NO ve el cobro hasta que lo EMITES (clic) o hasta el auto-envío
+// del día siguiente a su fecha de emisión. Salta empresas de cortesía.
 function GenerateBillingsCard({ setError, setInfo }: {
   setError: (s: string | null) => void; setInfo: (s: string | null) => void;
 }) {
   const [period, setPeriod] = useState(currentPeriod());
   const [busy, setBusy] = useState(false);
+  const [rows, setRows] = useState<BillingPreviewRow[]>([]);
+  const [loadedPeriod, setLoadedPeriod] = useState('');
 
-  const run = async () => {
+  // Al montar: respaldo de auto-emisión (por si pasó la fecha y no hubo clic).
+  useEffect(() => { autoEmitDueBillings().catch(() => 0); }, []);
+
+  const loadPreview = async (p: string) => {
+    try { setRows(await fetchBillingPreview(p)); setLoadedPeriod(p); }
+    catch (e: any) { setError(e?.message || 'No se pudo cargar la previsualización.'); }
+  };
+
+  const generate = async () => {
     if (!/^\d{4}-\d{2}$/.test(period)) { setError('Periodo inválido. Usa el formato AAAA-MM.'); return; }
-    if (!confirm(`¿Generar los cobros del periodo ${period} para todas las empresas (excepto cortesía)?`)) return;
     setBusy(true); setError(null); setInfo(null);
     try {
       const res = await generateBillings(period);
-      setInfo(`Periodo ${res.periodo}: ${res.creados} cobros creados, ${res.omitidos} ya existían o eran cortesía.`);
+      setInfo(`Periodo ${res.periodo}: ${res.creados} cobros preparados (borrador), ${res.omitidos} ya existían o eran cortesía. Revísalos abajo y emítelos.`);
+      await loadPreview(period);
     } catch (e: any) { setError(e?.message || 'No se pudieron generar los cobros.'); }
     finally { setBusy(false); }
   };
+
+  const emitOne = async (id: string) => {
+    try { await emitBilling(id); setInfo('Cobro emitido. Ya es visible para el cliente.'); await loadPreview(loadedPeriod); }
+    catch (e: any) { setError(e?.message); }
+  };
+  const emitAll = async () => {
+    if (!confirm(`¿Emitir TODOS los cobros en borrador de ${loadedPeriod}? Quedarán visibles para los clientes.`)) return;
+    try { const n = await emitPeriod(loadedPeriod); setInfo(`${n} cobros emitidos.`); await loadPreview(loadedPeriod); }
+    catch (e: any) { setError(e?.message); }
+  };
+
+  const borradores = rows.filter((r) => !r.emitted).length;
 
   return (
     <Card className="mb-6">
@@ -99,13 +124,45 @@ function GenerateBillingsCard({ setError, setInfo }: {
       </CardHeader>
       <CardBody>
         <p className="text-sm text-gray-500 mb-4">
-          Crea las mensualidades de todas las empresas para el periodo. Las empresas de <strong>cortesía</strong> se omiten.
-          Es seguro ejecutarlo varias veces: no duplica cobros ya creados.
+          Prepara las cuentas de cobro del periodo en <strong>borrador</strong> (el cliente NO las ve aún). Revísalas y
+          <strong> emítelas</strong> para que el cliente las reciba. Si no las emites, se envían solas el día siguiente a su
+          fecha de emisión. Las empresas de <strong>cortesía</strong> se omiten.
         </p>
-        <div className="flex items-end gap-2 flex-wrap">
+        <div className="flex items-end gap-2 flex-wrap mb-4">
           <Field label="Periodo (AAAA-MM)" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="2026-01" className="w-40" />
-          <Button onClick={run} loading={busy} leftIcon={<Receipt className="w-4 h-4" />}>Generar cobros</Button>
+          <Button onClick={generate} loading={busy} leftIcon={<Receipt className="w-4 h-4" />}>Preparar cobros</Button>
+          <Button variant="secondary" onClick={() => loadPreview(period)}>Ver previsualización</Button>
         </div>
+
+        {rows.length > 0 && (
+          <>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-sm font-semibold text-gray-900 dark:text-white">Previsualización · {loadedPeriod}</p>
+              {borradores > 0 && <Button size="sm" onClick={emitAll}>Emitir todos ({borradores})</Button>}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="suma-table">
+                <thead><tr><th>Empresa</th><th>Detalle</th><th>Total</th><th>Estado</th><th></th></tr></thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.billing_id}>
+                      <td className="font-semibold text-gray-900 dark:text-white">{r.company_name}</td>
+                      <td className="text-xs text-gray-500">
+                        {r.items.length === 0 ? '—' : r.items.map((it, i) => (
+                          <span key={i} className="block">{it.desc}: {formatCOP(it.amount)}{it.kind === 'extra' ? ' (extra)' : ''}</span>
+                        ))}
+                      </td>
+                      <td className="font-mono text-sm">{formatCOP(r.total)}</td>
+                      <td><Badge variant={r.emitted ? 'green' : 'yellow'}>{r.emitted ? 'Emitido' : 'Borrador'}</Badge></td>
+                      <td>{!r.emitted && <Button size="xs" onClick={() => emitOne(r.billing_id)}>Emitir</Button>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-gray-400 mt-2">Para ajustar montos usa el panel de cada empresa (cobro extra / desmarcar). Aquí emites cuando esté todo correcto.</p>
+          </>
+        )}
       </CardBody>
     </Card>
   );

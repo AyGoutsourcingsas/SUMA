@@ -230,6 +230,7 @@ export async function fetchCompanyHrRequests(companyId: string): Promise<Company
 // ── Solicitudes de RRHH de TODAS las empresas (consola ops) ──
 export interface OpsHrRequest {
   id: string;
+  request_no: string | null;
   company_id: string;
   company_name: string | null;
   employee_name: string | null;
@@ -238,6 +239,10 @@ export interface OpsHrRequest {
   detail: string | null;
   concept_id: string | null;
   concept_name: string | null;
+  qty: number | null;
+  profile_desc: string | null;
+  unit_price: number | null;
+  pay_mode: string | null;
   closed_at: string | null;
   created_at: string;
 }
@@ -246,16 +251,18 @@ export interface OpsHrRequest {
 export async function fetchAllHrRequests(): Promise<OpsHrRequest[]> {
   const { data, error } = await supabase
     .from('hr_requests')
-    .select('id, company_id, type, status, detail, concept_id, closed_at, created_at, companies:company_id(name), employees:employee_id(full_name), hr_request_concepts:concept_id(name)')
+    .select('id, request_no, company_id, type, status, detail, concept_id, qty, profile_desc, unit_price, pay_mode, closed_at, created_at, companies:company_id(name), employees:employee_id(full_name), hr_request_concepts:concept_id(name)')
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data ?? []).map((r: any) => ({
-    id: r.id, company_id: r.company_id,
+    id: r.id, request_no: r.request_no ?? null, company_id: r.company_id,
     company_name: r.companies?.name ?? null,
     employee_name: r.employees?.full_name ?? null,
     type: r.type, status: r.status, detail: r.detail ?? null,
     concept_id: r.concept_id ?? null,
     concept_name: r.hr_request_concepts?.name ?? null,
+    qty: r.qty ?? null, profile_desc: r.profile_desc ?? null,
+    unit_price: r.unit_price ?? null, pay_mode: r.pay_mode ?? null,
     closed_at: r.closed_at ?? null, created_at: r.created_at,
   })) as OpsHrRequest[];
 }
