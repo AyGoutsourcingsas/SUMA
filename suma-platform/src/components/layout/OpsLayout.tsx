@@ -16,15 +16,16 @@ import { NotificationsBell } from '@/components/ops/NotificationsBell';
 
 interface NavItem { href: string; label: string; icon: React.ReactNode; exact?: boolean }
 
+// Orden alfabético A-Z para uniformidad en toda la consola.
 const NAV: NavItem[] = [
-  { href: '/ops', label: 'Empresas y usuarios', icon: <Building className="w-5 h-5" />, exact: true },
-  { href: '/ops/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
-  { href: '/ops/tarifas', label: 'Tarifas y precios', icon: <Tag className="w-5 h-5" /> },
-  { href: '/ops/pqrs', label: 'PQRS / Soporte', icon: <LifeBuoy className="w-5 h-5" /> },
-  { href: '/ops/tareas', label: 'Mis tareas', icon: <ListChecks className="w-5 h-5" /> },
   { href: '/ops/calendario', label: 'Calendario', icon: <CalendarDays className="w-5 h-5" /> },
-  { href: '/ops/solicitudes', label: 'Solicitudes de alta', icon: <Inbox className="w-5 h-5" /> },
+  { href: '/ops/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
+  { href: '/ops', label: 'Empresas y usuarios', icon: <Building className="w-5 h-5" />, exact: true },
+  { href: '/ops/tareas', label: 'Mis tareas', icon: <ListChecks className="w-5 h-5" /> },
+  { href: '/ops/pqrs', label: 'PQRS / Soporte', icon: <LifeBuoy className="w-5 h-5" /> },
   { href: '/ops/seguridad', label: 'Seguridad', icon: <ShieldCheck className="w-5 h-5" /> },
+  { href: '/ops/solicitudes', label: 'Solicitudes de alta', icon: <Inbox className="w-5 h-5" /> },
+  { href: '/ops/tarifas', label: 'Tarifas y precios', icon: <Tag className="w-5 h-5" /> },
 ];
 
 export default function OpsLayout() {

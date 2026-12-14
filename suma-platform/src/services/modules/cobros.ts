@@ -130,7 +130,8 @@ export async function generateBillings(period: string): Promise<{ periodo: strin
 /** Marca un cobro como pagado / otro estado (superadmin). */
 export async function setBillingStatus(id: string, status: BillingStatus): Promise<void> {
   const patch: Record<string, unknown> = { status };
-  if (status === 'pagado') patch.paid_at = new Date().toISOString();
+  // Marcar pagado sella la fecha; desmarcar (cualquier otro estado) la limpia.
+  patch.paid_at = status === 'pagado' ? new Date().toISOString() : null;
   const { error } = await supabase.from('billings').update(patch).eq('id', id);
   if (error) throw error;
 }

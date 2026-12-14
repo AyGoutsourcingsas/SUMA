@@ -193,13 +193,13 @@ interface NavModule {
   icon: React.ReactNode;
 }
 
-// Módulos operativos de SUMA (orden pedido por el usuario).
+// Módulos operativos de SUMA — orden alfabético A-Z para uniformidad.
 const PORTAL_MODULES: NavModule[] = [
-  { key: 'tareas',            href: '/portal/modulos/tareas',             label: 'Tareas',              icon: <ListChecks className="w-5 h-5" /> },
-  { key: 'productividad',     href: '/portal/modulos/productividad',      label: 'Productividad',       icon: <CheckSquare className="w-5 h-5" /> },
-  { key: 'nomina',            href: '/portal/modulos/nomina',             label: 'Nómina',              icon: <Wallet className="w-5 h-5" /> },
-  { key: 'rrhh',              href: '/portal/modulos/rrhh',               label: 'RRHH',                icon: <Users className="w-5 h-5" /> },
   { key: 'costos-inventario', href: '/portal/modulos/costos-inventario',  label: 'Costos e Inventario', icon: <Calculator className="w-5 h-5" /> },
+  { key: 'nomina',            href: '/portal/modulos/nomina',             label: 'Nómina',              icon: <Wallet className="w-5 h-5" /> },
+  { key: 'productividad',     href: '/portal/modulos/productividad',      label: 'Productividad',       icon: <CheckSquare className="w-5 h-5" /> },
+  { key: 'rrhh',              href: '/portal/modulos/rrhh',               label: 'RRHH',                icon: <Users className="w-5 h-5" /> },
+  { key: 'tareas',            href: '/portal/modulos/tareas',             label: 'Tareas',              icon: <ListChecks className="w-5 h-5" /> },
   { key: 'ventas',            href: '/portal/modulos/ventas',             label: 'Ventas',              icon: <TrendingUp className="w-5 h-5" /> },
 ];
 

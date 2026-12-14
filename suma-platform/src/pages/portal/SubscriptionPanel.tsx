@@ -10,12 +10,13 @@
 //   - Ve el historial de pagos y lo exporta a Excel (CSV).
 // ============================================================
 import { useEffect, useMemo, useState } from 'react';
-import { CreditCard, Ban, Play, Plus, Download, Receipt, CalendarClock, FileText, Send } from 'lucide-react';
+import { CreditCard, Ban, Play, Plus, Download, Receipt, CalendarClock, FileText, Send, CheckCircle2, RotateCcw } from 'lucide-react';
 import { Card, CardHeader, CardBody, Button, Badge, Alert, Spinner, Field, SelectField, Modal } from '@/components/ui';
 import { formatCOP } from '@/config/brand';
 import {
   fetchSubscription, setSubscriptionStatus, setGraceDays, fetchSubscriptionOverview,
   createExtraCharge, fetchBillings, billingsToCSV, ensureSubscription, fetchChargeConcepts,
+  setBillingStatus,
   type Subscription, type Billing, type SubscriptionOverview, type ChargeConcept,
 } from '@/services/modules/cobros';
 import { fetchInvoiceDetail, printInvoice, invoiceHtml } from '@/services/modules/factura';
@@ -71,6 +72,21 @@ export default function SubscriptionPanel({ companyId, companyName = '' }: {
   const saveGrace = async (dias: number) => {
     try { await setGraceDays(companyId, dias); setInfo(`Días de gracia: ${dias}.`); await load(); }
     catch (e: any) { setError(e?.message); }
+  };
+
+  // Marcar un cobro como pagado (registro manual: pago por consignación, etc.).
+  const marcarPagado = async (b: Billing) => {
+    setError(null); setInfo(null);
+    try { await setBillingStatus(b.id, 'pagado'); setInfo(`Cobro de ${b.period} marcado como PAGADO.`); await load(); }
+    catch (e: any) { setError(e?.message || 'No se pudo marcar el pago.'); }
+  };
+
+  // Desmarcar pago: vuelve el cobro a "por cobrar" y borra la fecha de pago.
+  const desmarcarPago = async (b: Billing) => {
+    if (!confirm(`¿Desmarcar el pago de ${b.period}? El cobro volverá a "Por cobrar".`)) return;
+    setError(null); setInfo(null);
+    try { await setBillingStatus(b.id, 'por_cobrar'); setInfo(`Pago de ${b.period} desmarcado.`); await load(); }
+    catch (e: any) { setError(e?.message || 'No se pudo desmarcar el pago.'); }
   };
 
   // Recibo: imprimir a PDF.
@@ -227,6 +243,13 @@ export default function SubscriptionPanel({ companyId, companyName = '' }: {
                     <Badge variant={b.status === 'pagado' ? 'green' : b.status === 'vencido' ? 'red' : b.status === 'anulado' ? 'gray' : 'yellow'}>
                       {BILLING_LABEL[b.status] ?? b.status}
                     </Badge>
+                    {b.status === 'pagado' ? (
+                      <button onClick={() => desmarcarPago(b)} title="Desmarcar pago (volver a Por cobrar)"
+                        className="p-1.5 text-gray-400 hover:text-amber-600 rounded"><RotateCcw className="w-4 h-4" /></button>
+                    ) : b.status !== 'anulado' && (
+                      <button onClick={() => marcarPagado(b)} title="Marcar como pagado"
+                        className="p-1.5 text-gray-400 hover:text-emerald-600 rounded"><CheckCircle2 className="w-4 h-4" /></button>
+                    )}
                     <button onClick={() => verRecibo(b)} title="Ver / imprimir recibo"
                       className="p-1.5 text-gray-400 hover:text-suma-600 rounded"><FileText className="w-4 h-4" /></button>
                     <button onClick={() => enviarRecibo(b)} title="Enviar recibo por correo"
