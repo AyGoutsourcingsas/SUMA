@@ -41,7 +41,7 @@ export default function OpsRrhh() {
       const archived = isArchived(r.closed_at);
       if (view === 'finalizadas' ? !archived : archived) return false;
       if (q) {
-        const hay = `${REQUEST_TYPE_LABEL[r.type as keyof typeof REQUEST_TYPE_LABEL] ?? r.type} ${r.company_name ?? ''} ${r.employee_name ?? ''} ${r.concept_name ?? ''} ${r.detail ?? ''}`.toLowerCase();
+        const hay = `${r.request_no ?? ''} ${REQUEST_TYPE_LABEL[r.type as keyof typeof REQUEST_TYPE_LABEL] ?? r.type} ${r.company_name ?? ''} ${r.employee_name ?? ''} ${r.concept_name ?? ''} ${r.detail ?? ''} ${r.profile_desc ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -87,10 +87,11 @@ export default function OpsRrhh() {
         ) : (
           <div className="overflow-x-auto">
             <table className="suma-table">
-              <thead><tr><th>Empresa</th><th>Tipo</th><th>Proceso</th><th>Empleado</th><th>Estado</th><th>Creada</th><th></th></tr></thead>
+              <thead><tr><th>Código</th><th>Empresa</th><th>Tipo</th><th>Proceso</th><th>Empleado</th><th>Estado</th><th>Creada</th><th></th></tr></thead>
               <tbody>
                 {visible.map((r) => (
                   <tr key={r.id}>
+                    <td className="font-mono text-xs text-suma-600">{r.request_no ?? '—'}</td>
                     <td className="font-semibold text-gray-900 dark:text-white"><span className="inline-flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 text-gray-400" />{r.company_name ?? '—'}</span></td>
                     <td className="text-sm">{REQUEST_TYPE_LABEL[r.type as keyof typeof REQUEST_TYPE_LABEL] ?? r.type}</td>
                     <td className="text-sm text-gray-500">{r.concept_name ?? '—'}</td>
@@ -169,7 +170,11 @@ function ProcessModal({ request, onClose, onChanged, setInfo }: {
     <Modal isOpen onClose={onClose} title={`Proceso · ${request.company_name ?? ''}`} size="lg">
       <div className="p-6 space-y-4">
         {err && <Alert type="error">{err}</Alert>}
-        <p className="text-sm text-gray-500">{request.concept_name ?? ''}</p>
+        <div className="text-sm text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-ink-700 rounded-lg p-3 space-y-1">
+          <p><span className="font-mono text-suma-600">{request.request_no ?? ''}</span> · {request.concept_name ?? ''}{request.qty && request.qty > 1 ? ` · ${request.qty} personas` : ''}</p>
+          {request.pay_mode && <p className="text-xs text-gray-400">Pago: {request.pay_mode === 'inmediato' ? 'inmediato' : 'a la siguiente factura'}{request.unit_price ? ` · ${(request.unit_price * (request.qty ?? 1)).toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })}` : ''}</p>}
+          {request.profile_desc && <p className="text-xs"><span className="font-semibold">Perfil solicitado:</span> {request.profile_desc}</p>}
+        </div>
         <div>
           <div className="flex justify-between text-xs text-gray-500 mb-1">
             <span>Progreso del proceso</span><span>{done} / {tasks.length} ({pct}%)</span>
