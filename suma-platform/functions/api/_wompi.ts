@@ -19,6 +19,7 @@ export interface Env {
   WOMPI_PRIVATE_KEY?: string;
   WOMPI_BASE_URL?: string;
   WOMPI_EVENTS_SECRET?: string;
+  WOMPI_INTEGRITY_SECRET?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM_EMAIL?: string;
   CRON_SECRET?: string;
