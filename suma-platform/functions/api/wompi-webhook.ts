@@ -27,15 +27,23 @@ async function verifyWompiEvent(payload: any, headerChecksum: string, secret: st
   if (!secret) return false;
   const sig = payload?.signature;
   const props: string[] = Array.isArray(sig?.properties) ? sig.properties : [];
-  const timestamp = payload?.timestamp ?? sig?.timestamp ?? '';
+  // Wompi: el timestamp a concatenar es el del EVENTO (payload.timestamp).
+  // Lo tomamos tal cual (string), con respaldo en signature.timestamp.
+  const timestamp = String(payload?.timestamp ?? sig?.timestamp ?? '');
   if (props.length === 0) return false;
 
+  // Valores de cada propiedad, leídos desde payload.data (ej. transaction.amount_in_cents).
   const concatenated = props.map((p) => String(getPath(payload?.data, p) ?? '')).join('')
-    + String(timestamp) + secret;
-  const computed = await sha256Hex(concatenated);
+    + timestamp + secret;
+  const computed = (await sha256Hex(concatenated)).toLowerCase();
 
   const expected = String(sig?.checksum ?? headerChecksum ?? '').toLowerCase();
-  return computed.toLowerCase() === expected;
+  const ok = computed === expected;
+  // Log temporal para diagnosticar en los logs de Cloudflare si vuelve a fallar.
+  if (!ok) {
+    console.log('WOMPI_SIG_FAIL', JSON.stringify({ props, timestamp, computed, expected }));
+  }
+  return ok;
 }
 
 export const onRequestPost = async (context: { request: Request; env: Env }) => {
