@@ -5,15 +5,37 @@
 // ============================================================
 import { json, sb, type Env } from './_wompi';
 
-async function verifySignature(body: string, checksum: string, secret: string): Promise<boolean> {
-  if (!secret || !checksum) return false;
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(body));
-  const hex = [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return hex === checksum;
+// SHA-256 en hex (Web Crypto).
+async function sha256Hex(input: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Lee un valor anidado de un objeto por ruta "a.b.c".
+function getPath(obj: any, path: string): unknown {
+  return path.split('.').reduce((acc, k) => (acc == null ? acc : acc[k]), obj);
+}
+
+/**
+ * Verifica la firma de un evento de Wompi según su método oficial:
+ *   SHA256( valor de cada propiedad en signature.properties (en orden)
+ *           + signature.timestamp + secreto_de_eventos )
+ * y compara con signature.checksum / header x-event-checksum.
+ * (El metodo anterior —HMAC del body crudo— no es el que usa Wompi.)
+ */
+async function verifyWompiEvent(payload: any, headerChecksum: string, secret: string): Promise<boolean> {
+  if (!secret) return false;
+  const sig = payload?.signature;
+  const props: string[] = Array.isArray(sig?.properties) ? sig.properties : [];
+  const timestamp = payload?.timestamp ?? sig?.timestamp ?? '';
+  if (props.length === 0) return false;
+
+  const concatenated = props.map((p) => String(getPath(payload?.data, p) ?? '')).join('')
+    + String(timestamp) + secret;
+  const computed = await sha256Hex(concatenated);
+
+  const expected = String(sig?.checksum ?? headerChecksum ?? '').toLowerCase();
+  return computed.toLowerCase() === expected;
 }
 
 export const onRequestPost = async (context: { request: Request; env: Env }) => {
@@ -22,10 +44,13 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
   const checksum = request.headers.get('x-event-checksum') ?? '';
   const secret = env.WOMPI_EVENTS_SECRET ?? '';
 
-  if (!(await verifySignature(body, checksum, secret))) return json(401, { error: 'Firma inválida' });
-
   let payload: any;
   try { payload = JSON.parse(body); } catch { return json(400, { error: 'Body inválido' }); }
+
+  // Verificar la firma del evento con el método oficial de Wompi.
+  if (!(await verifyWompiEvent(payload, checksum, secret))) {
+    return json(401, { error: 'Firma inválida' });
+  }
 
   const eventType = payload?.event;
   const tx = payload?.data?.transaction ?? {};
