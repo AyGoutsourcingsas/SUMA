@@ -80,13 +80,14 @@ export default function Checkout() {
           payment_gateway: 'wompi',
         }),
       });
-      const { application } = await res.json();
-
-      // Redirigir a Wompi checkout
-      const wompiUrl = `https://checkout.wompi.co/p/?public-key=${import.meta.env.VITE_WOMPI_PUBLIC_KEY}&currency=COP&amount-in-cents=${total * 100}&reference=${application.id}&redirect-url=${encodeURIComponent(window.location.origin + '/checkout/exito')}`;
-      window.location.href = wompiUrl;
-    } catch {
-      alert('Error al procesar el pago. Inténtalo de nuevo.');
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out?.checkout_url) {
+        throw new Error(out?.error || 'No se pudo generar el link de pago.');
+      }
+      // El backend ya calculó el monto real y firmó la integridad; solo redirigimos.
+      window.location.href = out.checkout_url as string;
+    } catch (e: any) {
+      alert(e?.message || 'Error al procesar el pago. Inténtalo de nuevo.');
       setLoading(false);
     }
   };
