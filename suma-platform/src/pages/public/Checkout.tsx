@@ -1,11 +1,12 @@
 // ============================================================
 // SUMA Platform — Checkout (Wompi)
 // ============================================================
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { CreditCard, Building2, ChevronRight } from 'lucide-react';
 import { Button, Field, Card, CardBody, CardHeader } from '@/components/ui';
 import { MODULES_CONFIG, formatCOP } from '@/config/brand';
+import { fetchModulePrices } from '@/services/modules/cobros';
 
 export default function Checkout() {
   const [params] = useSearchParams();
@@ -15,6 +16,20 @@ export default function Checkout() {
 
   const [step, setStep] = useState<'empresa' | 'pago'>('empresa');
   const [loading, setLoading] = useState(false);
+  // Precios reales de la BD (los que edita el superadmin en Tarifas), igual que Pricing.
+  const [dbPrices, setDbPrices] = useState<Record<string, { price: number; active: boolean }>>({});
+  const [pricesLoaded, setPricesLoaded] = useState(false);
+
+  useEffect(() => {
+    fetchModulePrices()
+      .then((rows) => {
+        const map: Record<string, { price: number; active: boolean }> = {};
+        rows.forEach((r) => { map[r.module_id] = { price: r.price_monthly, active: r.is_active }; });
+        setDbPrices(map);
+      })
+      .catch(() => setDbPrices({}))
+      .finally(() => setPricesLoaded(true));
+  }, []);
 
   const [form, setForm] = useState({
     company_name: '',
@@ -27,12 +42,19 @@ export default function Checkout() {
   });
 
   const selectedModules = MODULES_CONFIG.filter((m) => moduleIds.includes(m.id));
+  // Precio mensual desde la BD (fallback al del config si la BD no lo trae).
+  // Trimestral/anual aplican el MISMO descuento que Pricing (94% / 80%).
   const getPrice = (mod: (typeof MODULES_CONFIG)[number]) => {
-    if (period === 'mensual') return mod.price_monthly;
-    if (period === 'trimestral') return mod.price_quarterly;
-    return mod.price_annual;
+    const base = dbPrices[mod.id]?.price ?? mod.price_monthly;
+    if (period === 'mensual') return base;
+    if (period === 'trimestral') return Math.round(base * 0.94);
+    return Math.round(base * 0.80);
   };
-  const total = selectedModules.reduce((sum, mod) => sum + getPrice(mod), 0);
+  const total = useMemo(
+    () => selectedModules.reduce((sum, mod) => sum + getPrice(mod), 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedModules, dbPrices, period],
+  );
 
   const handleEmpresaSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,6 +62,10 @@ export default function Checkout() {
   };
 
   const handleWompiPay = async () => {
+    // Seguridad: no permitir pagar si los precios de la BD aún no cargaron o el
+    // total es 0 (evita cobrar un monto equivocado o con precios del código).
+    if (!pricesLoaded) { alert('Un momento, cargando precios…'); return; }
+    if (total <= 0) { alert('No se pudo calcular el total. Recarga la página.'); return; }
     setLoading(true);
     try {
       // Crear la solicitud en el backend
@@ -143,8 +169,8 @@ export default function Checkout() {
                   <Button variant="secondary" onClick={() => setStep('empresa')} className="flex-1">
                     Volver
                   </Button>
-                  <Button loading={loading} onClick={handleWompiPay} className="flex-1" size="lg">
-                    Pagar con Wompi
+                  <Button loading={loading} disabled={!pricesLoaded || total <= 0} onClick={handleWompiPay} className="flex-1" size="lg">
+                    {pricesLoaded ? 'Pagar con Wompi' : 'Cargando…'}
                   </Button>
                 </div>
               </CardBody>
