@@ -3,7 +3,7 @@
 // Secciones: Empresas, Dashboard, Cobros/Tarifas, PQRS, Mis Tareas,
 // Calendario, Solicitudes, Seguridad. Solo superadmin.
 // ============================================================
-import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, Link, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { useState } from 'react';
 import {
   Building, LayoutDashboard, Tag, LifeBuoy, ListChecks, CalendarDays,
@@ -35,6 +35,11 @@ export default function OpsLayout() {
   const navigate = useNavigate();
   const roleLabel = useRoleLabel();
   const [open, setOpen] = useState(true);
+
+  // Defensa en profundidad: si por cualquier vía llega aquí alguien que NO es
+  // superadmin, no renderizamos la consola.
+  const isSuper = state.user?.role === 'superadmin' || state.user?.role === 'super_admin';
+  if (!isSuper) return <Navigate to="/portal" replace />;
 
   const isActive = (item: NavItem) =>
     item.exact ? location.pathname === item.href : location.pathname.startsWith(item.href);

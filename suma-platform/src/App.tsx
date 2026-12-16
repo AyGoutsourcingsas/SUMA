@@ -57,11 +57,15 @@ function PrivateRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+// Guard de la consola (/ops): SOLO superadmin. Un usuario cliente autenticado
+// (owner/admin/editor/user/viewer) que navegue manualmente a /ops es redirigido
+// a su portal. Primera línea de defensa; la RLS/endpoints son la segunda.
 function OpsRoute({ children }: { children: React.ReactNode }) {
   const { state } = useAppStore();
   if (state.isLoading) return <LoadingScreen />;
-  // Ops usa service_role; aquí solo protegemos básicamente
   if (!state.user) return <Navigate to="/login" replace />;
+  const isSuper = state.user.role === 'superadmin' || state.user.role === 'super_admin';
+  if (!isSuper) return <Navigate to="/portal" replace />;
   return <>{children}</>;
 }
 
